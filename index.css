@@ -63,6 +63,31 @@ ul { list-style: none; }
 button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
 input, select, textarea { font-family: inherit; font-size: 1rem; }
 
+/* No text selection on the page chrome. A slightly dragged tap across a row
+   of chips or a menu row was starting an iOS text selection, and the
+   selection swallowed the click — the row went blue/grey and nothing fired.
+   Denying it by default on <body> covers every row, chip and stepper at once;
+   the narrow per-attribute rule this replaces missed anything without a
+   data-role (liter chips, cart rows) and anything ending in -row/-block.
+   Text that is worth copying is re-enabled below. */
+body{
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input, select, textarea, [contenteditable="true"]{
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.checkout-review, .cart-dd-line-name{
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* Stops the browser reading a fast second tap as a double-tap zoom gesture,
+   which also spent the first tap. */
+button, .liter-chip, [data-role="option"]{ touch-action: manipulation; }
+
 h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; font-variation-settings: "WONK" 0; line-height: 1.15; color: var(--ink); }
 
 .container{ max-width: var(--container); margin: 0 auto; padding: 0 28px; }
