@@ -8,38 +8,6 @@ This is the only live memory file. Update it after each task.
 
 ---
 
-## Phase A — cart and menu tap fixes
-
-Four changes to the static site only. No Worker change, nothing redeployed.
-
-1. **BUG-1 root cause.** `updateCartIcon()` ended with `renderCartDropdown()`,
-   which begins `cartDropdownBody.innerHTML = ''`. A quantity bump therefore
-   destroyed the `+` button *inside that button's own click handler*. iOS had
-   already resolved which element the tap belonged to; the element no longer
-   existed, so the click was dropped. That is the "tap does nothing, tap again
-   later and it works" symptom. Rows now carry `dataset.lineId` and
-   `syncCartDropdown()` patches the name, quantity and price in place — a
-   rebuild happens only when the *set* of rows changes. The stepper handlers
-   read the quantity live (`liveQty()`) rather than from a closure snapshot, so
-   a fast burst cannot act on a stale number.
-2. **Text selection was eating the tap.** index.css had no `user-select` or
-   `touch-action` rules, so a small drag across a chip label started an iOS
-   text selection and the selection swallowed the click. `[data-role$="-wrap"]`
-   and `button` are now non-selectable with `touch-action: manipulation`;
-   inputs, selects and textareas keep text selection.
-3. **Menu `+` no longer opens the cart on soups and rice.** Those buttons only
-   edit a pending quantity — nothing enters the cart until Add to Cart.
-   `showCartAfterMenuBump()` was opening the dropdown there, and the backdrop
-   over an unchanged panel ate the next tap. Finger Foods and catering protein
-   `+` still call it, because those genuinely add cart lines.
-4. **Scroll hint** under the "Book Event Catering" CTA: a 44x44 chevron that
-   bounces (1.8s, off under `prefers-reduced-motion`) and scrolls to the soup
-   list.
-
-The temporary `lcdebug.js` tap overlay has been removed from index.html.
-
----
-
 ## Where the work stands
 
 Phases 0–6 (the customer's 14-item change list) and R1–R3.5 (PDF invoice,
@@ -220,35 +188,10 @@ are live but low-consequence; none block D1–D3.
 ## BUG-1 (deferred): mobile selector tap misfires
 
 Reported 2026-11-06, **not diagnosed**. Tapping the size-plate/tray or
-quantity selectors on mobile paints a **grey** rectangle over the container
-div (iOS tap highlight — *not* blue text selection; owner confirmed) and
-selects nothing. A second tap on the same spot also fails; tapping another
-option beside/above, then retrying, makes it work. iPhone Safari only.
-
-**Evidence gathered 2026-11-22/23:**
-- Screenshots show the grey box spanning the full `.menu-item` width from
-  just above "STYLE" to the item's inner bottom edge — i.e. it is painted on
-  the `[data-role="style-wrap"]` wrapper (index.js:1464-1472), not on a chip.
-- Owner reports the *failing tap was on the Classic chip*, which is a live
-  `<button>` — so the wrapper's dead area alone does not explain it.
-- **Could not reproduce while running `?lcdebug=1` on the phone.** Same DOM,
-  no failure → points at a timing/state fault, not geometry.
-
-**Live suspects (none confirmed):**
-1. Layout: `.liter-chip.selected` goes `#fff` → wine and resize the chip;
-   the `style-wrap` wrapper is ~5× taller than its chips (holds an always-
-   rendered `.pack-contents` `<ul>`) so much of it is dead hit area.
-2. `.reveal` (`index.css:91`) runs a 0.8s `translateY(28px)` transform;
-   an active transform creates a containing block and can shift iOS hit
-   testing during the first seconds after load.
-3. `.liter-chip { transition: all .2s ease }` — `all` re-computes every
-   animatable property on tap, including the composited highlight layer.
-4. Targets under Apple's 44px: `.qty-control button` 24×24, `.ff-peek` 28×28.
-
-**Next step:** extend `lcdebug.js` with timing signals (ms since load,
-whether a `.reveal` ancestor is still animating, prior `activeElement`) and
-get one failure captured. Do not ship a `-webkit-tap-highlight-color`
-suppression — owner explicitly ruled that out.
+quantity selectors on mobile paints a faint blue rectangle slightly *below*
+the tapped spot and selects nothing. Suspects: tap-highlight offset from the
+real hit area, or a listener on a wrapper that the visual sits outside of.
+Next step is an instrumented page on the owner's real device.
 
 ---
 

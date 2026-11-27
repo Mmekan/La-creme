@@ -1084,7 +1084,7 @@ function buildSmallChopsItem(){
     if(currentVariant && ffState[currentVariant.id] > 0){ ffState[currentVariant.id]--; renderFF(); }
   });
   wrap.querySelector('[data-act="inc"]').addEventListener('click', ()=>{
-    if(currentVariant){ ffState[currentVariant.id]++; renderFF(); showCartAfterMenuBump(); }
+    if(currentVariant){ ffState[currentVariant.id]++; renderFF(); }
   });
 
   wrap.syncQty = ()=>{ if(currentVariant) qtyVal.textContent = ffState[currentVariant.id]; };
@@ -1162,7 +1162,7 @@ function buildChinChinItem(){
     if(currentVariant && ffState[currentVariant.id] > 0){ ffState[currentVariant.id]--; renderFF(); }
   });
   wrap.querySelector('[data-act="inc"]').addEventListener('click', ()=>{
-    if(currentVariant){ ffState[currentVariant.id]++; renderFF(); showCartAfterMenuBump(); }
+    if(currentVariant){ ffState[currentVariant.id]++; renderFF(); }
   });
 
   wrap.syncQty = ()=>{ if(currentVariant) qtyVal.textContent = ffState[currentVariant.id]; };
@@ -1224,9 +1224,6 @@ fingerFoodMenu.forEach(item=>{
     ffState[item.id]++;
     renderFF();
     if(ffState[item.id] === 1) maybeShowFfPeekCallout(row);
-    // Bumping from the menu should surface the cart, so the customer can see
-    // what the tap did and keep going without hunting for the nav icon.
-    showCartAfterMenuBump();
   });
   fingerFoodList.appendChild(row);
 });
@@ -1418,10 +1415,6 @@ function buildSoupRow(item){
     qtyVal.textContent = sel.qty;
   });
   qtyRow.querySelector('[data-act="inc"]').addEventListener('click', ()=>{
-    // Deliberately no showCartAfterMenuBump() here: this + only edits the
-    // pending selection, nothing enters the cart until Add to Cart. Opening
-    // the cart here raised the backdrop over an unchanged panel and ate the
-    // next tap.
     sel.qty += 1;
     qtyVal.textContent = sel.qty;
   });
@@ -1612,8 +1605,6 @@ function buildRiceRow(item){
     qtyVal.textContent = sel.qty;
   });
   qtyWrap.querySelector('[data-act="inc"]').addEventListener('click', ()=>{
-    // Same as the soup row: this + stages a quantity, it adds nothing to
-    // the cart, so it must not reach for the cart dropdown.
     sel.qty += 1;
     qtyVal.textContent = sel.qty;
   });
@@ -1669,7 +1660,7 @@ cateringProteins.forEach(item=>{
       <button type="button" aria-label="Increase" data-act="inc">+</button>
     </div></div>`;
   row.querySelector('[data-act="dec"]').addEventListener('click', ()=>{ if(catState.proteins[item.id] > 0){ catState.proteins[item.id]--; renderCatering(); } });
-  row.querySelector('[data-act="inc"]').addEventListener('click', ()=>{ catState.proteins[item.id]++; renderCatering(); showCartAfterMenuBump(); });
+  row.querySelector('[data-act="inc"]').addEventListener('click', ()=>{ catState.proteins[item.id]++; renderCatering(); });
   proteinList.appendChild(row);
 });
 
@@ -2110,19 +2101,6 @@ const cartDropdown      = document.getElementById('cartDropdown');
 const cartDropdownBody  = document.getElementById('cartDropdownBody');
 const cartDropdownTotal = document.getElementById('cartDropdownTotal');
 
-/* The catering CTA sits above the menu with nothing below it to hint that
-   the soups and rice carry on past it. This scrolls to them, and respects
-   a reduced-motion preference by jumping instead of gliding. */
-const menuScrollHint = document.getElementById('menuScrollHint');
-if(menuScrollHint){
-  menuScrollHint.addEventListener('click', ()=>{
-    const target = document.getElementById('soupList');
-    if(!target) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-  });
-}
-
 /* Each cart exposes the same shape so the dropdown can render every
    section generically. */
 const CART_SOURCES = {
@@ -2222,14 +2200,6 @@ function announceCart(count, total){
 function buildCartLineRow(line, src){
   const row = document.createElement('div');
   row.className = 'cart-dd-line';
-  // Keyed so syncCartDropdown can patch this row in place. Rebuilding the
-  // row on every quantity change detached the button from under the
-  // customer's finger and swallowed the next tap.
-  row.dataset.lineId = line.id;
-  // Read the quantity live rather than from this closure's snapshot: the
-  // row now outlives the tap, so a second quick + must not act on a stale
-  // number.
-  const liveQty = ()=> (src.lines().find(l=> l.id === line.id) || line).qty;
 
   const body = document.createElement('div');
   body.className = 'cart-dd-line-body';
@@ -2250,13 +2220,13 @@ function buildCartLineRow(line, src){
     const dec = document.createElement('button');
     dec.type = 'button'; dec.textContent = '−';
     dec.setAttribute('aria-label', `Decrease ${line.name}`);
-    dec.addEventListener('click', ()=>{ holdCartStepper(); src.setQty(line.id, liveQty() - 1); });
+    dec.addEventListener('click', ()=> src.setQty(line.id, line.qty - 1));
     const val = document.createElement('span');
     val.textContent = line.qty;
     const inc = document.createElement('button');
     inc.type = 'button'; inc.textContent = '+';
     inc.setAttribute('aria-label', `Increase ${line.name}`);
-    inc.addEventListener('click', ()=>{ holdCartStepper(); src.setQty(line.id, liveQty() + 1); flashCartTotal(); });
+    inc.addEventListener('click', ()=> src.setQty(line.id, line.qty + 1));
     ctrl.append(dec, val, inc);
   } else {
     const rm = document.createElement('button');
@@ -2295,44 +2265,9 @@ function renderCartDropdown(){
     empty.className = 'cart-dropdown-empty';
     empty.textContent = 'Nothing added yet.';
     cartDropdownBody.appendChild(empty);
-    cartRenderedSig = cartLineSignature();
     return;
   }
   sections.forEach(s=> cartDropdownBody.appendChild(s));
-  cartRenderedSig = cartLineSignature();
-}
-
-let cartRenderedSig = null;
-
-/* Which rows exist, ignoring their quantities — the only thing that
-actually needs a rebuild. */
-function cartLineSignature(){
-  return ['ff','cat','cake'].map(k=>{
-    const lines = CART_SOURCES[k].lines();
-    return k + ':' + lines.map(l=> l.id).join(',');
-  }).join('|');
-}
-
-/* Patches the open dropdown in place. Adding or removing a row still
-rebuilds, but a quantity bump only rewrites the numbers, so the button
-under the customer's finger survives its own click. Rebuilding it was the
-reason a tap did nothing: iOS had already decided which element it was
-going to deliver the click to, and that element no longer existed. */
-function syncCartDropdown(){
-  const sig = cartLineSignature();
-  if(sig !== cartRenderedSig){ renderCartDropdown(); return; }
-  const byId = new Map();
-  ['ff','cat','cake'].forEach(k=> CART_SOURCES[k].lines().forEach(l=> byId.set(l.id, l)));
-  cartDropdownBody.querySelectorAll('.cart-dd-line').forEach(row=>{
-    const line = byId.get(row.dataset.lineId);
-    if(!line) return;
-    const nameEl = row.querySelector('.cart-dd-line-name');
-    if(nameEl) nameEl.textContent = line.qty > 1 ? `${line.name} × ${line.qty}` : line.name;
-    const qtyEl = row.querySelector('.cart-dd-line-qty span');
-    if(qtyEl) qtyEl.textContent = line.qty;
-    const priceEl = row.querySelector('.cart-dd-line-price');
-    if(priceEl) priceEl.textContent = line.priceLabel || lineTotal(line);
-  });
 }
 
 function getCartTotals(){
@@ -2342,43 +2277,6 @@ function getCartTotals(){
     total: allLines.reduce((n,l)=> n + lineAmount(l), 0)
   };
 }
-
-/* A + tapped on a menu row (not inside the cart) should bring the cart up
-rather than quietly changing a number the customer can't see. Same hold as
-the dropdown's own steppers, so the panel doesn't time out mid-burst. */
-function showCartAfterMenuBump(){
-  // A menu-row + on soups/rice only edits that row's pending quantity; it
-  // commits nothing to the cart. Opening the cart there raised the backdrop
-  // over an empty panel and swallowed the next tap (the Add to Cart button).
-  if(!getCartTotals().count) return;
-  holdCartStepper();
-  flashCartTotal();
-}
-
-/* Confirms a quantity bump landed where the customer is looking: the total
-flashes red and grows toward them, then settles back to ink. Called straight
-after setQty so it runs against the total updateCartIcon has just written.
-The class is removed on animationend rather than a timer, so a rapid burst
-restarts the animation cleanly instead of stacking timeouts. */
-let cartTotalFlashTimer;
-function flashCartTotal(){
-  if(!cartDropdownTotal) return;
-  // A reduced-motion customer still needs to see the number change; it just
-  // doesn't get the movement.
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    cartDropdownTotal.classList.add('is-flashing');
-    clearTimeout(cartTotalFlashTimer);
-    cartTotalFlashTimer = setTimeout(()=> cartDropdownTotal.classList.remove('is-flashing'), 450);
-    return;
-  }
-  cartDropdownTotal.classList.remove('is-bumping');
-  void cartDropdownTotal.offsetWidth; // force reflow so the animation re-runs on every tap
-  cartDropdownTotal.classList.add('is-bumping');
-}
-cartDropdownTotal.addEventListener('animationend', (e)=>{
-  if(e.animationName === 'cartTotalBump') cartDropdownTotal.classList.remove('is-bumping');
-  if(e.animationName === 'cartTotalFlash') cartDropdownTotal.classList.remove('is-flashing');
-});
 
 /* ============================================================
    CART ICON ATTENTION PULSE — every 20s, briefly pulses the nav
@@ -2399,31 +2297,7 @@ setInterval(()=>{
 function scheduleCartAutoDismiss(){
   clearTimeout(cartAutoDismissTimer);
   if(cartDropdownHovered) return; // don't count down while the cursor is on it
-  if(cartStepperHeld) return; // a +/- burst is in progress; holdCartStepper re-arms it
   cartAutoDismissTimer = setTimeout(closeCartDropdown, CART_AUTO_DISMISS_MS);
-}
-
-/* A +/- tap inside the dropdown must not be the last thing that happens to
-it. Two separate faults used to close it mid-burst:
- 1. it only reopened after a setQty on desktop (the count-changed branch in
-    updateCartIcon is gated on isDesktopCart), so on a phone the customer
-    was left tapping a panel that had already gone, and
- 2. the 4.5s auto-dismiss kept counting down under their thumb, so even on
-    desktop a slow burst got cut off between taps.
-cartStepperHeld covers both: while it is set the dropdown stays open and
-the auto-dismiss is held off rather than firing mid-burst. */
-let cartStepperHeld = 0;
-
-function holdCartStepper(){
-  clearTimeout(cartStepperHeld);
-  // Long enough to bridge the gaps in a deliberate burst, short enough that
-  // the cart still steps out of the way on its own afterwards.
-  cartStepperHeld = setTimeout(()=>{
-    cartStepperHeld = 0;
-    if(cartOpen) scheduleCartAutoDismiss();
-  }, 6000);
-  clearTimeout(cartAutoDismissTimer);
-  if(!cartOpen) openCartDropdown();
 }
 cartDropdown.addEventListener('mouseenter', ()=>{
   cartDropdownHovered = true;
@@ -2633,7 +2507,7 @@ function updateCartIcon(){
   cartWidget.hidden = false;
   cartIconBadge.textContent = count;
   cartDropdownTotal.textContent = fmtNaira(total);
-  if(cartOpen) syncCartDropdown();
+  if(cartOpen) renderCartDropdown();
 
   if(count !== lastCartCount){
     cartIconBadge.classList.remove('pop');
