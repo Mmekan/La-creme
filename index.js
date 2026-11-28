@@ -142,6 +142,13 @@ function flagInvalidField(el){
   setTimeout(clear, 2500);
 }
 
+// The mounted dropdowns hide their native select, so a failure is flagged
+// on the visible box; a picker that never mounted (no element on the page)
+// is a no-op, same as flagInvalidField(null).
+function flagInvalidPicker(picker){
+  if(picker) flagInvalidField(picker.box);
+}
+
 /* ============================================================
    NAV BEHAVIOR
 ============================================================ */
@@ -264,27 +271,331 @@ testimonials.forEach(t=>{
 });
 
 /* ============================================================
-   ORDER DATE RESTRICTION — every "Date Needed" field on the site
-   allows today at the earliest, never a day before, enforced both as
-   the native date-picker's min (blocks selecting an earlier date in
-   the UI) and as an explicit JS check at submit time (covers
-   keyboard-typed dates, and iOS Safari's date wheel, which doesn't
-   always honor `min` the way desktop browsers do). Uses local
-   year/month/day rather than toISOString(), which is UTC-based and
-   can land on the wrong calendar day depending on the visitor's
-   timezone offset.
+   ORDER DATE RESTRICTION — every "Date Needed" field on the site is
+   three dropdowns (day / month / year) instead of a native date input.
+   A calendar wheel made the window invisible: the customer could scroll
+   to a date that had already passed and only be told off at submit. The
+   dropdowns cannot offer one.
+
+   The window is: today at the earliest, six months out at the most.
+
+   "Today" is read in Africa/Lagos, not on the visitor's device. A phone
+   set to another timezone would otherwise disagree with the kitchen
+   about which day it is — the bakery is in Lagos, so Lagos decides.
+   Africa/Lagos is UTC+1 all year, no DST, but the timezone is asked for
+   by name rather than assumed.
+
+   The hidden input each picker drives still carries a plain YYYY-MM-DD,
+   which is what the existing validation, the WhatsApp message and the
+   order body already read.
 ============================================================ */
-const MIN_ORDER_LEAD_DAYS = 0;
-function minOrderDate(daysAhead = MIN_ORDER_LEAD_DAYS){
-  const d = new Date();
-  d.setDate(d.getDate() + daysAhead);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+const ORDER_TIMEZONE = 'Africa/Lagos';
+const MAX_ORDER_MONTHS = 6;
+const MONTH_NAMES = ['January','February','March','April','May','June',
+                     'July','August','September','October','November','December'];
+
+function isoFromUTC(d){
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
-document.getElementById('cakeDate').min = minOrderDate();
-document.getElementById('checkoutDate').min = minOrderDate();
+
+// en-CA formats as YYYY-MM-DD, the same shape the pickers and the
+// server already use, so no reassembly is needed.
+function lagosDateISO(daysAhead = 0){
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: ORDER_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  if(!daysAhead) return today;
+  const [y, m, d] = today.split('-').map(Number);
+  return isoFromUTC(new Date(Date.UTC(y, m - 1, d + daysAhead)));
+}
+
+function minOrderDate(daysAhead = 0){
+  return lagosDateISO(daysAhead);
+}
+
+// Today + six months, clamped to the last day of the target month so
+// 31 August becomes 28/29 February rather than spilling into March.
+function maxOrderDate(){
+  const [y, m, d] = lagosDateISO().split('-').map(Number);
+  const target = m - 1 + MAX_ORDER_MONTHS;
+  const lastDay = new Date(Date.UTC(y, target + 1, 0)).getUTCDate();
+  return isoFromUTC(new Date(Date.UTC(y, target, Math.min(d, lastDay))));
+}
+
+function daysInMonth(y, m){
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/* A compact replacement for a native <select>: a button showing the
+   current choice plus a popup list capped at `rows` visible options, the
+   rest scrolling. A native select opens a list as long as its option
+   count, which on a phone filled the screen.
+
+   The <select> itself stays in the DOM, hidden, as the value store — so
+   every .value read, form reset and change listener elsewhere on the page
+   behaves exactly as it did before. The button face is repainted only
+   when something calls paint(), never by rebuilding the list inside the
+   tapped button's own click handler (that is what used to make an iPhone
+   drop the next tap). */
+function initListSelect({ el, btn, list, rows = 4 }){
+  if(!el || !btn || !list) return null;
+
+  list.style.maxHeight = `${rows * 34}px`;
+
+  function paint(){
+    const sel = el.options[el.selectedIndex];
+    btn.textContent = sel ? sel.textContent : '';
+    btn.classList.toggle('ds-placeholder', !sel || !sel.value);
+    // A disabled select (Wedding locks the finish to Fondant) has to look
+    // disabled on the button, since the select itself is now invisible.
+    btn.disabled = !!el.disabled;
+    Array.from(list.querySelectorAll('button[data-v]')).forEach(b=>{
+      b.setAttribute('aria-selected', b.dataset.v === el.value ? 'true' : 'false');
+    });
+  }
+
+  function rebuild(){
+    list.innerHTML = Array.from(el.options).map(o=>
+      `<button type="button" role="option" data-v="${o.value}" aria-selected="${o.value === el.value}">${o.textContent}</button>`
+    ).join('');
+    paint();
+  }
+
+  function close(){
+    if(list.hidden) return;
+    list.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function open(){
+    rebuild();
+    // Drop up instead of down when the field sits near the bottom of the
+    // screen, which is the usual case inside the scrolling checkout panel.
+    const r = btn.getBoundingClientRect();
+    list.classList.toggle('ds-up', (window.innerHeight - r.bottom) < (rows * 34 + 34));
+    list.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    const picked = list.querySelector('[aria-selected="true"]');
+    if(picked) picked.scrollIntoView({ block: 'nearest' });
+  }
+
+  btn.addEventListener('click', ()=>{ if(btn.disabled) return; if(list.hidden) open(); else close(); });
+  list.addEventListener('click', (e)=>{
+    const item = e.target.closest('button[data-v]');
+    if(!item) return;
+    el.value = item.dataset.v;
+    // Dispatch first so any change handler (occasion rules, date window)
+    // has finished adjusting the value, then paint what it settled on.
+    el.dispatchEvent(new Event('change'));
+    paint();
+    close();
+  });
+  // Taps anywhere else close it. The opening tap lands inside the wrapper,
+  // so this does not immediately undo the open.
+  document.addEventListener('click', (e)=>{
+    if(!list.hidden && !list.parentNode.contains(e.target)) close();
+  });
+  document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') close(); });
+
+  rebuild();
+  return { paint, rebuild, open, close, box: list.parentNode };
+}
+
+/* One call per field: finds the <select>, builds the button and the list
+   around it, and hides the select in place. The select keeps its id and
+   stays in the DOM as the value store, so nothing that reads .value or
+   listens for change has to know this happened.
+
+   field with a <select> in it   ->   mountListSelect({ id: 'cakeFinish' });
+
+   The wrapper is returned as .box, so validation can ring the visible
+   control instead of the hidden select. */
+function mountListSelect({ id, el, rows = 4 }){
+  const select = el || (id ? document.getElementById(id) : null);
+  if(!select) return null;
+  // Mounting twice would stack a second button over the first.
+  if(select.dataset.dsMounted) return select.dsPicker || null;
+
+  const label = select.getAttribute('aria-label') || '';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'ds-sel';
+
+  const btn = document.createElement('button');
+  btn.type = 'button'; // never a submit button, even inside a form
+  btn.className = 'ds-sel-btn';
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  if(label) btn.setAttribute('aria-label', label);
+  // A <label for> has to name the visible control, not the hidden select,
+  // or tapping the label does nothing.
+  if(select.id) btn.id = `${select.id}-btn`;
+
+  const list = document.createElement('div');
+  list.className = 'ds-sel-list';
+  list.setAttribute('role', 'listbox');
+  if(label) list.setAttribute('aria-label', label);
+  list.hidden = true;
+
+  select.parentNode.insertBefore(wrap, select);
+  wrap.append(btn, list, select);
+  select.classList.add('ds-sel-native');
+  select.setAttribute('tabindex', '-1');
+  select.setAttribute('aria-hidden', 'true');
+  select.dataset.dsMounted = '1';
+
+  const picker = initListSelect({ el: select, btn, list, rows });
+  select.dsPicker = picker;
+  return picker;
+}
+
+/* Builds one day / month / year trio and keeps a hidden input in step.
+   All three are compact popups: a native select listed all 31 days at
+   once at the start of a month, which is what filled the screen on a
+   phone, and the year is mounted too so the trio reads as one control. */
+function initDateDropdowns({ dayId, monthId, yearEl, hiddenEl }){
+  const dayEl = document.getElementById(dayId);
+  const monthEl = document.getElementById(monthId);
+  if(!dayEl || !monthEl || !yearEl || !hiddenEl) return null;
+
+  // Re-read on every rebuild so a page left open past midnight Lagos time
+  // rolls its window forward instead of still offering yesterday.
+  let minISO = minOrderDate();
+  let maxISO = maxOrderDate();
+  let minYear = Number(minISO.slice(0, 4));
+  let maxYear = Number(maxISO.slice(0, 4));
+  const isoOf = (y, m, d)=> `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+  function refreshWindow(){
+    minISO = minOrderDate();
+    maxISO = maxOrderDate();
+    minYear = Number(minISO.slice(0, 4));
+    maxYear = Number(maxISO.slice(0, 4));
+  }
+
+  // Unorderable slots are omitted rather than disabled, so this picks the
+  // first option that exists at all.
+  function firstAvailable(el){
+    const opt = Array.from(el.options).find(o=> !o.disabled);
+    if(opt) el.value = opt.value;
+  }
+
+  function buildYears(){
+    let html = '';
+    for(let y = minYear; y <= maxYear; y++) html += `<option value="${y}">${y}</option>`;
+    yearEl.innerHTML = html;
+  }
+
+  // Only months that hold an orderable day are listed. Omitting beats
+  // disabling: a disabled option still makes the list long, and on a phone
+  // the native picker turns that list into a full-screen wheel.
+  function buildMonths(y){
+    const keep = Number(monthEl.value) || Number(minISO.slice(5, 7));
+    let html = '';
+    for(let m = 1; m <= 12; m++){
+      const usable = isoOf(y, m, daysInMonth(y, m)) >= minISO && isoOf(y, m, 1) <= maxISO;
+      if(usable) html += `<option value="${m}">${MONTH_NAMES[m - 1]}</option>`;
+    }
+    monthEl.innerHTML = html;
+    monthEl.value = String(keep);
+    if(!monthEl.value) firstAvailable(monthEl);
+  }
+
+  // Same rule for days: the list starts at today when the month is the
+  // current one, and runs to the end of the month otherwise.
+  function buildDays(y, m){
+    const keep = Number(dayEl.value) || 1;
+    let html = '';
+    for(let d = 1; d <= daysInMonth(y, m); d++){
+      const iso = isoOf(y, m, d);
+      if(iso >= minISO && iso <= maxISO) html += `<option value="${d}">${d}</option>`;
+    }
+    dayEl.innerHTML = html;
+    dayEl.value = String(keep);
+    if(!dayEl.value) firstAvailable(dayEl);
+  }
+
+  function sync(){
+    const y = Number(yearEl.value), m = Number(monthEl.value), d = Number(dayEl.value);
+    hiddenEl.value = (y && m && d) ? isoOf(y, m, d) : '';
+  }
+
+  const dayPicker = mountListSelect({ el: dayEl, rows: 4 });
+  const monthPicker = mountListSelect({ el: monthEl, rows: 4 });
+  const yearPicker = mountListSelect({ el: yearEl, rows: 4 });
+
+  function paintFaces(){
+    if(dayPicker) dayPicker.paint();
+    if(monthPicker) monthPicker.paint();
+    if(yearPicker) yearPicker.paint();
+  }
+
+  function setFromISO(iso){
+    yearEl.value = iso.slice(0, 4);
+    buildMonths(Number(yearEl.value));
+    monthEl.value = String(Number(iso.slice(5, 7)));
+    buildDays(Number(yearEl.value), Number(iso.slice(5, 7)));
+    dayEl.value = String(Number(iso.slice(8, 10)));
+    if(!dayEl.value) firstAvailable(dayEl);
+    sync();
+    paintFaces();
+  }
+
+  function applyDefault(){
+    setFromISO(lagosDateISO(1)); // tomorrow, so the common case is one less tap
+  }
+
+  // Moves the window to the current Lagos day and keeps whatever the
+  // customer already picked as long as it is still inside the window.
+  function refresh(){
+    const prev = hiddenEl.value;
+    refreshWindow();
+    buildYears();
+    const keep = (prev && prev >= minISO && prev <= maxISO) ? prev : lagosDateISO(1);
+    setFromISO(keep);
+  }
+
+  refresh();
+
+  yearEl.addEventListener('change', ()=>{
+    buildMonths(Number(yearEl.value));
+    buildDays(Number(yearEl.value), Number(monthEl.value));
+    sync();
+    paintFaces();
+  });
+  monthEl.addEventListener('change', ()=>{
+    buildDays(Number(yearEl.value), Number(monthEl.value));
+    sync();
+    paintFaces();
+  });
+  dayEl.addEventListener('change', ()=>{
+    sync();
+    paintFaces();
+  });
+
+  return { reset: applyDefault, sync, refresh };
+}
+
+const cakeDatePicker = initDateDropdowns({
+  dayId: 'cakeDateDay',
+  monthId: 'cakeDateMonth',
+  yearEl: document.getElementById('cakeDateYear'),
+  hiddenEl: document.getElementById('cakeDate'),
+});
+const checkoutDatePicker = initDateDropdowns({
+  dayId: 'checkoutDateDay',
+  monthId: 'checkoutDateMonth',
+  yearEl: document.getElementById('checkoutDateYear'),
+  hiddenEl: document.getElementById('checkoutDate'),
+});
+
+// Coming back to a tab that was left open overnight re-reads Lagos "today"
+// and slides the six-month window forward.
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden) return;
+  if(cakeDatePicker) cakeDatePicker.refresh();
+  if(checkoutDatePicker) checkoutDatePicker.refresh();
+});
 
 /* ============================================================
    CAKE DESIGN GALLERY MODAL — cake-category photos, filtered out of
@@ -393,6 +704,7 @@ const tierCustomField = document.getElementById('tierCustomField');
 const tierCustomCount = document.getElementById('tierCustomCount');
 const birthdayTierNote = document.getElementById('birthdayTierNote');
 const cakeOccasionEl = document.getElementById('cakeOccasion');
+const cakeOccasionPicker = mountListSelect({ el: cakeOccasionEl, rows: 5 });
 const MAX_CUSTOM_TIERS = 20;
 
 // Anniversary cakes start at 8" — a 6" is too small for that occasion.
@@ -431,6 +743,9 @@ function buildTierRow(index){
       : `<option value="">Select inches first</option>`;
     layersSel.value = opts.length ? String(opts[0]) : '';
   });
+  // Inches is a mounted dropdown like the rest of the form. The label has to
+  // follow the button, since the native select is hidden after mounting.
+  if(mountListSelect({ el: inchesSel })) row.querySelector('label[for]').htmlFor = `${inchesSel.id}-btn`;
   return row;
 }
 
@@ -478,6 +793,9 @@ const ALL_TIER_OPTS = [tierOpt1, tierOpt2, tierOpt3, tierOpt4, tierOpt5plus, tie
 const cakeInscriptionLabel = document.getElementById('cakeInscriptionLabel');
 const cakeInscriptionEl = document.getElementById('cakeInscription');
 const cakeFinishEl = document.getElementById('cakeFinish');
+const cakeFinishPicker = mountListSelect({ el: cakeFinishEl, rows: 5 });
+const cakeFlavorEl = document.getElementById('cakeFlavor');
+const cakeFlavorPicker = mountListSelect({ el: cakeFlavorEl, rows: 5 });
 
 // Which preset tier counts (or 'custom') are pickable for a given
 // occasion — no entry here means no restriction. Every disallowed tier
@@ -538,6 +856,13 @@ function applyOccasionRules(){
     cakeFinishEl.disabled = false;
     cakeFinishEl.value = cakeFinishPrevValue;
   }
+  // The selects are invisible now, so their faces have to be repainted by
+  // hand after the rules above move them. Painting the occasion face here,
+  // rather than at each caller, also covers values set programmatically —
+  // e.g. an arrival link like ?order=cake&occasion=Birthday, which sets
+  // .value and dispatches change without any tap on the button.
+  if(cakeOccasionPicker) cakeOccasionPicker.paint();
+  if(cakeFinishPicker) cakeFinishPicker.paint();
 }
 cakeOccasionEl.addEventListener('change', applyOccasionRules);
 
@@ -604,10 +929,12 @@ let cakeCart = [];
 let cakeIdCounter = 0;
 
 function cakeFormHasContent(){
+  // The date is deliberately not counted: the picker now opens on
+  // tomorrow, so a date alone would make an untouched form look filled
+  // in and block checkout with "Please select an occasion."
   return !!(
     cakeOccasionEl.value ||
     document.querySelectorAll('#tierSelect input:checked').length ||
-    document.getElementById('cakeDate').value ||
     document.getElementById('cakeFlavor').value
   );
 }
@@ -627,7 +954,7 @@ function validateCakeFields(){
 
   if(!occasion){
     showToast('Please select an occasion.');
-    flagInvalidField(cakeOccasionEl);
+    flagInvalidPicker(cakeOccasionPicker);
     return null;
   }
   if(!tierInputs.length){
@@ -637,17 +964,22 @@ function validateCakeFields(){
   }
   if(!date){
     showToast('Please choose a date needed.');
-    flagInvalidField(dateEl);
+    flagInvalidField(document.getElementById('cakeDateGroup'));
     return null;
   }
   if(!flavor){
     showToast('Please choose a cake flavor.');
-    flagInvalidField(flavorEl);
+    flagInvalidPicker(cakeFlavorPicker);
     return null;
   }
   if(date < minOrderDate()){
     showToast(`Please pick a date from ${minOrderDate()} onward — we can't schedule for a past date.`);
-    flagInvalidField(dateEl);
+    flagInvalidField(document.getElementById('cakeDateGroup'));
+    return null;
+  }
+  if(date > maxOrderDate()){
+    showToast(`We take cake orders up to ${MAX_ORDER_MONTHS} months ahead — please pick an earlier date.`);
+    flagInvalidField(document.getElementById('cakeDateGroup'));
     return null;
   }
   const isCustom = tierCustomCheckbox.checked;
@@ -670,7 +1002,7 @@ function validateCakeFields(){
     const layersEl = row.querySelector('.tier-layers');
     if(!inchesEl.value || !layersEl.value){
       showToast('Please select inches for every step.');
-      flagInvalidField(inchesEl);
+      flagInvalidPicker(inchesEl.dsPicker);
       return null;
     }
     tierDetails.push(`Step ${row.dataset.index}: ${inchesEl.value}" — ${layersEl.value} layers`);
@@ -683,6 +1015,7 @@ function validateCakeFields(){
 
 function resetCakeFields(){
   cakeOccasionEl.value = '';
+  if(cakeOccasionPicker) cakeOccasionPicker.paint();
   document.querySelectorAll('#tierSelect input[type="checkbox"]').forEach(inp=>{
     inp.checked = false;
     inp.closest('.tier-option').classList.remove('selected');
@@ -690,8 +1023,9 @@ function resetCakeFields(){
   tierCustomField.style.display = 'none';
   tierCustomCount.value = '';
   tierConfigEl.innerHTML = '';
-  document.getElementById('cakeDate').value = '';
-  document.getElementById('cakeFlavor').value = '';
+  if(cakeDatePicker) cakeDatePicker.reset();
+  cakeFlavorEl.value = '';
+  if(cakeFlavorPicker) cakeFlavorPicker.paint();
   cakeFinishEl.disabled = false;
   cakeFinishEl.value = '';
   document.getElementById('cakeInscription').value = '';
@@ -797,7 +1131,7 @@ function finalizeCakeOrder(){
   for (const c of cakeCart) {
     if (c.date < minOrderDate()) {
       showToast(`Please re-pick the date for your ${c.tiersLabel} cake — it is now past due.`);
-      flagInvalidField(document.getElementById('cakeDate'));
+      flagInvalidField(document.getElementById('cakeDateGroup'));
       return;
     }
   }
@@ -895,8 +1229,10 @@ document.getElementById('cakeForm').addEventListener('submit', (e)=>{
    FINGER FOOD MENU — data-driven
    Small Chops and Chin Chin are cascading composites: the item
    shows just its option buttons by default, and a quantity
-   stepper only appears once a specific variant is chosen. Meat
-   Pie and Cake Slices are simple always-visible qty-stepper rows.
+   stepper only appears once a specific variant is chosen. Meat Pie
+   is a simple always-visible qty-stepper row. Cake Slices take a
+   flavour and an explicit Add to Cart instead — one cart line per
+   flavour, adjusted in the cart.
 ============================================================ */
 const CAKE_SLICE_FLAVOURS = ['Red Velvet', 'Chocolate', 'Vanilla', 'Cookies & Cream', 'Triple Delight'];
 
@@ -917,8 +1253,13 @@ const fingerFoodMenu = [
 const ALL_FF_ITEMS = [...SMALL_CHOPS_VARIANTS, ...CHIN_CHIN_VARIANTS, ...fingerFoodMenu];
 
 const ffState = {};
-const ffFlavours = {};
 const ffWidgets = [];
+// Cake Slices are the one finger food sold in flavours, and a customer may
+// want several flavours at once, each in its own quantity — so they are
+// counted per flavour instead of as a single number, and each flavour is
+// its own cart line.
+const cakeSliceQty = {};
+CAKE_SLICE_FLAVOURS.forEach(f=>{ cakeSliceQty[f] = 0; });
 ALL_FF_ITEMS.forEach(item=>{ ffState[item.id] = 0; });
 
 const fingerFoodList = document.getElementById('fingerFoodList');
@@ -1176,9 +1517,71 @@ function buildChinChinItem(){
 ffWidgets.push(buildSmallChopsItem(), buildChinChinItem());
 ffWidgets.forEach(w=> fingerFoodList.appendChild(w));
 
-fingerFoodMenu.forEach(item=>{
+/* Cake Slices: pick a flavour, then Add to Cart. Nothing enters the cart
+   until that press, and the press is what the flavour gates — which is the
+   whole point of the pattern, since a customer ordering Red Velvet and
+   Chocolate wants two lines, not one number. Quantity is adjusted in the
+   cart afterwards, like every other item. */
+function buildCakeSliceRow(item){
   const row = document.createElement('div');
-  row.className = 'menu-item' + (item.needsFlavour ? ' has-extra' : '');
+  row.className = 'menu-item has-extra';
+  row.dataset.itemId = item.id;
+  row.syncPrice = ()=>{
+    row.querySelector('[data-role="price"]').textContent = `${fmtPrice(priceOf(item.id, item.price))} / ${item.unit}`;
+  };
+  const fid = `ff-flavour-${item.id}`;
+  row.innerHTML = `
+    <div class="m-top">
+      <div class="m-body">
+        <div class="m-head">
+          <h4>${item.name}</h4>
+          <span class="ff-peek-wrap"><button type="button" class="ff-peek" data-preview="${item.id}" aria-label="See what ${item.name} look like" aria-haspopup="dialog">${FF_PEEK_ICON}</button></span>
+        </div>
+        <p>${item.desc}</p>
+        <div class="m-price" data-role="price">${fmtPrice(priceOf(item.id, item.price))} / ${item.unit}</div>
+      </div>
+    </div>
+    <div class="m-extra">
+      <div class="field">
+        <label for="${fid}">Flavour <span class="req">*</span></label>
+        <select id="${fid}" aria-label="Flavour">
+          <option value="">Select flavour</option>
+          ${CAKE_SLICE_FLAVOURS.map(f=> `<option value="${f}">${f}</option>`).join('')}
+        </select>
+      </div>
+      <button type="button" class="cart-add-btn" disabled>Add to Cart</button>
+    </div>`;
+
+  const flavourEl = row.querySelector(`#${fid}`);
+  const addBtn = row.querySelector('.cart-add-btn');
+  const picker = mountListSelect({ el: flavourEl, rows: 4 });
+
+  // Add stays shut until a flavour is picked: the flavour is what identifies
+  // the line, so an add without one has nothing to add.
+  function syncAddState(){ addBtn.disabled = !flavourEl.value; }
+  flavourEl.addEventListener('change', syncAddState);
+
+  addBtn.addEventListener('click', ()=>{
+    const flavour = flavourEl.value;
+    if(!flavour) return;
+    cakeSliceQty[flavour] = (cakeSliceQty[flavour] || 0) + 1;
+    // Clear the pick so the next press can be a different flavour. The
+    // quantity now lives in the cart, where it can be bumped like any line.
+    flavourEl.value = '';
+    if(picker) picker.paint();
+    syncAddState();
+    renderFF();
+    maybeShowFfPeekCallout(row);
+    showCartAfterMenuBump();
+  });
+
+  return row;
+}
+
+fingerFoodMenu.forEach(item=>{
+  if(item.needsFlavour){ fingerFoodList.appendChild(buildCakeSliceRow(item)); return; }
+  const row = document.createElement('div');
+  row.className = 'menu-item';
   // data-item-id + syncPrice put this row on the same repaint path as the
   // soup/rice/protein rows (see the loadPrices() block at the bottom).
   row.dataset.itemId = item.id;
@@ -1200,24 +1603,7 @@ fingerFoodMenu.forEach(item=>{
         <span class="qty-val" id="ff-qty-${item.id}">0</span>
         <button type="button" aria-label="Increase" data-act="inc">+</button>
       </div></div>
-    </div>
-    ${item.needsFlavour ? `
-    <div class="m-extra" id="ff-extra-${item.id}" style="display:none;">
-      <div class="field">
-        <label for="ff-flavour-${item.id}">Flavour <span class="req">*</span></label>
-        <select id="ff-flavour-${item.id}">
-          <option value="">Select flavour</option>
-          ${CAKE_SLICE_FLAVOURS.map(f=> `<option value="${f}">${f}</option>`).join('')}
-        </select>
-      </div>
-    </div>` : ''}`;
-
-  if(item.needsFlavour){
-    ffFlavours[item.id] = '';
-    row.querySelector(`#ff-flavour-${item.id}`).addEventListener('change', (e)=>{
-      ffFlavours[item.id] = e.target.value;
-    });
-  }
+    </div>`;
 
   row.querySelector('[data-act="dec"]').addEventListener('click', ()=>{ if(ffState[item.id] > 0){ ffState[item.id]--; renderFF(); } });
   row.querySelector('[data-act="inc"]').addEventListener('click', ()=>{
@@ -1233,10 +1619,10 @@ fingerFoodMenu.forEach(item=>{
 
 function renderFF(){
   fingerFoodMenu.forEach(item=>{
+    // Cake Slices have no stepper on the menu any more — their quantities
+    // live per flavour and are adjusted in the cart.
+    if(item.needsFlavour) return;
     document.getElementById(`ff-qty-${item.id}`).textContent = ffState[item.id];
-    if(item.needsFlavour){
-      document.getElementById(`ff-extra-${item.id}`).style.display = ffState[item.id] > 0 ? 'block' : 'none';
-    }
   });
   ffWidgets.forEach(w=> w.syncQty());
   if(typeof refreshCartUI === 'function') refreshCartUI();
@@ -1690,6 +2076,10 @@ function renderCatering(){
    show up if there's a catering item in the mix.
 ============================================================ */
 const checkoutModal = document.getElementById('checkoutModal');
+// The event type only shows when there's catering in the mixed cart, but
+// it's mounted up front so its button face is already right the first time
+// the field is revealed.
+const checkoutEventTypePicker = mountListSelect({ id: 'checkoutEventType', rows: 4 });
 
 function renderCheckoutModal(){
   const ffLines = CART_SOURCES.ff.lines();
@@ -1728,16 +2118,10 @@ function openCheckoutModal(){
     showToast('Your cart is empty.');
     return;
   }
-  for(const item of ALL_FF_ITEMS){
-    if(item.needsFlavour && ffState[item.id] > 0 && !ffFlavours[item.id]){
-      showToast(`Please select a flavour for ${item.name}.`);
-      flagInvalidField(document.getElementById(`ff-flavour-${item.id}`));
-      return;
-    }
-  }
   closeCartDropdown();
   renderCheckoutModal();
-  carryCakeDeliveryIntoCheckout();
+  restoreCheckoutDetails();
+  carryCakeDeliveryIntoCheckout(); // no-ops when a saved delivery is already set
   openModal(checkoutModal);
 }
 document.getElementById('checkoutClose').addEventListener('click', ()=> closeModal(checkoutModal));
@@ -1801,6 +2185,38 @@ function carryCakeDeliveryIntoCheckout(){
   checkoutDeliveryNote.hidden = false;
 }
 
+/* The contact details typed the last time an order was sent, so a repeat
+   order doesn't retype them. Kept on the cart's own 3-day clock and cleared
+   with "Clear Cart" — same lifetime as the cart, no separate policy. */
+const CHECKOUT_STORAGE_KEY = 'lcCheckoutV1';
+
+function saveCheckoutDetails(details){
+  try{
+    localStorage.setItem(CHECKOUT_STORAGE_KEY, JSON.stringify({ t: Date.now(), ...details }));
+  }catch(e){ /* private mode / quota — best-effort, same as the cart */ }
+}
+
+// Fills only what's empty, so a form the visitor has started editing is
+// never overwritten by an old submission.
+function restoreCheckoutDetails(){
+  let saved;
+  try{
+    saved = JSON.parse(localStorage.getItem(CHECKOUT_STORAGE_KEY) || 'null');
+    if(saved && !(saved.t && Date.now() - saved.t <= CART_TTL_MS)){
+      localStorage.removeItem(CHECKOUT_STORAGE_KEY);
+      saved = null;
+    }
+  }catch(e){ saved = null; }
+  if(!saved) return;
+
+  const nameEl = document.getElementById('checkoutName');
+  const phoneEl = document.getElementById('checkoutPhone');
+  if(!nameEl.value) nameEl.value = saved.name || '';
+  if(!phoneEl.value) phoneEl.value = saved.phone || '';
+  if(!checkoutDelivery && saved.delivery) applyCheckoutDelivery(saved.delivery);
+  if(!checkoutAddressInput.value.trim()) checkoutAddressInput.value = saved.address || '';
+}
+
 document.getElementById('checkoutForm').addEventListener('submit', (e)=>{
   e.preventDefault();
 
@@ -1823,17 +2239,22 @@ document.getElementById('checkoutForm').addEventListener('submit', (e)=>{
 
   if(hasCat && !eventType){
     showToast('Please select an event type.');
-    flagInvalidField(eventTypeEl);
+    flagInvalidPicker(checkoutEventTypePicker);
     return;
   }
   if(hasCat && !date){
     showToast('Please choose the date of your event.');
-    flagInvalidField(dateEl);
+    flagInvalidField(document.getElementById('checkoutDateGroup'));
     return;
   }
   if(date && date < minOrderDate()){
     showToast(`Please pick a date from ${minOrderDate()} onward — we can't schedule for a past date.`);
-    flagInvalidField(dateEl);
+    flagInvalidField(document.getElementById('checkoutDateGroup'));
+    return;
+  }
+  if(date && date > maxOrderDate()){
+    showToast(`We take orders up to ${MAX_ORDER_MONTHS} months ahead — please pick an earlier date.`);
+    flagInvalidField(document.getElementById('checkoutDateGroup'));
     return;
   }
   if(!checkoutDelivery){
@@ -1862,14 +2283,6 @@ document.getElementById('checkoutForm').addEventListener('submit', (e)=>{
     return;
   }
 
-  for(const item of ALL_FF_ITEMS){
-    if(item.needsFlavour && ffState[item.id] > 0 && !ffFlavours[item.id]){
-      showToast(`Please select a flavour for ${item.name}.`);
-      flagInvalidField(document.getElementById(`ff-flavour-${item.id}`));
-      return;
-    }
-  }
-
   // Soups are committed cart entries now, so re-check each one against
   // the live menu before it goes into the message — a cart restored
   // from storage must not carry a size/protein that's since changed.
@@ -1894,7 +2307,7 @@ document.getElementById('checkoutForm').addEventListener('submit', (e)=>{
   for (const c of cakes) {
     if (c.date < minOrderDate()) {
       showToast(`Please re-pick the date for your ${c.tiersLabel} cake — it is now past due.`);
-      flagInvalidField(document.getElementById('cakeDate'));
+      flagInvalidField(document.getElementById('cakeDateGroup'));
       return;
     }
   }
@@ -1955,6 +2368,7 @@ document.getElementById('checkoutForm').addEventListener('submit', (e)=>{
     // spec_key must describe the whole order, and it can't.
     specKey: cakes.length === 1 ? cakeSpecKey(cakes[0]) : null
   };
+  saveCheckoutDetails({ name, phone, address, delivery: checkoutDelivery });
   lastOrderMessage = message;
 
   // The cart is cleared below whether or not the order reaches the server.
@@ -2073,11 +2487,10 @@ function resendOrder(order, token){
 
 function clearFingerFoodAndCateringCart(){
   ALL_FF_ITEMS.forEach(item=>{ ffState[item.id] = 0; });
-  Object.keys(ffFlavours).forEach(id=>{
-    ffFlavours[id] = '';
-    const sel = document.getElementById('ff-flavour-' + id);
-    if(sel) sel.value = '';
-  });
+  // Cake Slice quantities live per flavour. The menu picker is already back
+  // to its placeholder by the time a slice is added, so there is nothing to
+  // reset there — only the counts.
+  CAKE_SLICE_FLAVOURS.forEach(f=>{ cakeSliceQty[f] = 0; });
   document.querySelectorAll('#soupList [data-role="size"] .liter-chip.selected').forEach(chip=> chip.click());
   document.querySelectorAll('#riceList [data-role="type"] .liter-chip.selected').forEach(chip=> chip.click());
   cateringProteins.forEach(p=>{ catState.proteins[p.id] = 0; });
@@ -2129,19 +2542,43 @@ const CART_SOURCES = {
   ff: {
     title: 'Finger Foods Order',
     lines(){
-      return ALL_FF_ITEMS.filter(i=> ffState[i.id] > 0).map(i=>({
+      const out = ALL_FF_ITEMS.filter(i=> !i.needsFlavour && ffState[i.id] > 0).map(i=>({
         id: i.id,
         // The catalogue key the Worker re-prices this line from (R3.4c).
         key: i.id,
-        name: i.name + (i.needsFlavour && ffFlavours[i.id] ? ` — ${ffFlavours[i.id]}` : ''),
+        name: i.name,
         qty: ffState[i.id],
         // The catalogue price is what the invoice must charge, and what
         // the dropdown shows; the menu chip above is display only.
         unitPrice: priceOf(i.id, i.price),
         stepper: true
       }));
+      // Cake Slices: one line per flavour. The id carries the flavour so the
+      // rows stay distinct, while `key` stays the plain catalogue key the
+      // Worker re-prices from.
+      const slices = fingerFoodMenu.find(i=> i.needsFlavour);
+      if(slices){
+        CAKE_SLICE_FLAVOURS.forEach(flavour=>{
+          const qty = cakeSliceQty[flavour] || 0;
+          if(qty <= 0) return;
+          out.push({
+            id: `${slices.id}:${flavour}`,
+            key: slices.id,
+            name: `${slices.name} — ${flavour}`,
+            qty,
+            unitPrice: priceOf(slices.id, slices.price),
+            stepper: true
+          });
+        });
+      }
+      return out;
     },
-    setQty(id, qty){ ffState[id] = Math.max(0, qty); renderFF(); }
+    setQty(id, qty){
+      const cut = id.indexOf(':');
+      if(cut === -1){ ffState[id] = Math.max(0, qty); }
+      else { cakeSliceQty[id.slice(cut + 1)] = Math.max(0, qty); }
+      renderFF();
+    }
   },
   cat: {
     title: 'Catering Order',
@@ -2353,6 +2790,11 @@ function showCartAfterMenuBump(){
   if(!getCartTotals().count) return;
   holdCartStepper();
   flashCartTotal();
+  // This ran inside a menu row's own click, which is outside the widget —
+  // whatever the cart does next (open, or stay open and just patch), that
+  // same click must not then bubble out and close it.
+  suppressOutsideClose = true;
+  setTimeout(()=>{ suppressOutsideClose = false; }, 0);
 }
 
 /* Confirms a quantity bump landed where the customer is looking: the total
@@ -2571,8 +3013,14 @@ let cartOpen = false;
 // "clicked outside" and immediately close the cart it just opened.
 let suppressOutsideClose = false;
 function openCartDropdown(){
+  // Already showing: patch it in place rather than rebuilding. A rebuild
+  // detaches the row the click came from, and that same click then reaches
+  // the outside-click listener with a target that is no longer inside the
+  // widget — which read as "clicked outside" and shut the panel mid-burst.
+  // This is the desktop-only path (the count-changed branch in
+  // updateCartIcon is gated on isDesktopCart), which is why mobile was fine.
+  if(cartOpen){ syncCartDropdown(); return; }
   renderCartDropdown();
-  if(cartOpen) return; // already showing — just refreshed its contents
   cartOpen = true;
   suppressOutsideClose = true;
   setTimeout(()=>{ suppressOutsideClose = false; }, 0);
@@ -2608,11 +3056,16 @@ cartBackdrop.addEventListener('click', closeCartDropdown);
 document.getElementById('cartClearBtn').addEventListener('click', ()=>{
   cakeCart = [];
   clearFingerFoodAndCateringCart();
+  try{ localStorage.removeItem(CHECKOUT_STORAGE_KEY); }catch(e){} // saved details go with the cart
   refreshCartUI(); // count drops to 0, which hides the widget and closes the dropdown
   showToast('Cart cleared.');
 });
 document.addEventListener('click', (e)=>{
   if(!cartOpen || suppressOutsideClose) return;
+  // A target that is no longer in the document was detached by our own
+  // repaint (a row rebuilt because a line was added or removed). It can
+  // never be a genuine click outside the widget, so it must not close it.
+  if(e.target && !e.target.isConnected) return;
   if(cartWidget.contains(e.target)) return; // clicks on the icon/panel itself aren't "outside"
   closeCartDropdown();
 });
@@ -2685,6 +3138,13 @@ function syncCartStates(){
     const val = card.querySelector('.qty-val');
     if(!val){
       // A row with no stepper is "in cart" once its own chip is picked.
+      // Cake Slices have no chips either — their line only exists once a
+      // flavour has been added, so they read off the flavour counts.
+      const sliceSelect = document.getElementById('ff-flavour-cake-slices');
+      if(sliceSelect && card.contains(sliceSelect)){
+        card.classList.toggle('in-cart', CAKE_SLICE_FLAVOURS.some(f=> (cakeSliceQty[f] || 0) > 0));
+        return;
+      }
       card.classList.toggle('in-cart', !!card.querySelector('[data-role="size"] .liter-chip.selected'));
       return;
     }
@@ -2720,7 +3180,7 @@ function saveCartState(){
     const empty = !getCartTotals().count;
     if(empty){ localStorage.removeItem(CART_STORAGE_KEY); return; }
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({
-      t: Date.now(), ff: ffState, fl: ffFlavours, cat: catState, cake: cakeCart, cid: cakeIdCounter
+      t: Date.now(), ff: ffState, sl: cakeSliceQty, cat: catState, cake: cakeCart, cid: cakeIdCounter
     }));
   }catch(e){ /* private mode / quota — persistence is best-effort */ }
 }
@@ -2740,14 +3200,10 @@ function restoreCartState(){
 
     // Finger foods
     ALL_FF_ITEMS.forEach(item=>{ ffState[item.id] = qtyOf(saved.ff && saved.ff[item.id]); });
-    fingerFoodMenu.forEach(item=>{
-      if(!item.needsFlavour) return;
-      const f = saved.fl && saved.fl[item.id];
-      if(CAKE_SLICE_FLAVOURS.includes(f)){
-        ffFlavours[item.id] = f;
-        document.getElementById('ff-flavour-' + item.id).value = f;
-      }
-    });
+    // Cake Slices restore per flavour. A cart saved before that existed
+    // carried a single 'fl' flavour instead, so those simply come back with
+    // no slices rather than half-restored.
+    CAKE_SLICE_FLAVOURS.forEach(f=>{ cakeSliceQty[f] = qtyOf(saved.sl && saved.sl[f]); });
     ffWidgets.forEach(w=> w.restoreSelection && w.restoreSelection());
     renderFF();
 
@@ -2801,6 +3257,7 @@ function restoreCartState(){
     // older menu) is dropped rather than left to fail on every load.
     try{ localStorage.removeItem(CART_STORAGE_KEY); }catch(e){}
     ALL_FF_ITEMS.forEach(item=>{ ffState[item.id] = 0; });
+    CAKE_SLICE_FLAVOURS.forEach(f=>{ cakeSliceQty[f] = 0; });
     catState.soups = []; catState.rice = [];
     cateringProteins.forEach(p=>{ catState.proteins[p.id] = 0; });
     cakeCart = [];

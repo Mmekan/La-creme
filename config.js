@@ -363,7 +363,7 @@ function bindMediaSkeleton(frameEl, mediaEl){
 
 /* ============================================================
    MODAL FOCUS MANAGEMENT — shared by every overlay on both pages
-   (lightbox, cake gallery, tier preview, news popup). openModal()
+   (lightbox, cake gallery, news popup). openModal()
    moves focus in and traps Tab/Shift+Tab inside the modal;
    closeModal() releases the trap and returns focus to whatever
    was focused before the modal opened.

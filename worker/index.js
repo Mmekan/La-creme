@@ -1397,7 +1397,9 @@ function alertOrderRate(env, { ip, device, used, order }) {
 async function handleCreateOrder(request, env, ctx) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) return json({ error: 'Too large' }, 413);
+  // Bytes, not UTF-16 code units: a name full of non-ASCII would otherwise
+  // pass a 30 KB length check while sending nearer 90 KB.
+  if (enc.encode(raw).length > MAX_BODY_BYTES) return json({ error: 'Too large' }, 413);
   let o;
   try { o = JSON.parse(raw); } catch (e) { return json({ error: 'Bad request' }, 400); }
   // The client sends its id in the body (config.js logOrder), because a
@@ -1704,7 +1706,10 @@ async function handleUpdateOrder(request, env, orderNumber) {
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: 'Bad request' }, 400); }
   if (!STATUSES.includes(body.status)) return json({ error: 'Bad status' }, 400);
-  await env.DB.prepare('UPDATE orders SET status = ? WHERE order_number = ?').bind(body.status, orderNumber).run();
+  const res = await env.DB.prepare('UPDATE orders SET status = ? WHERE order_number = ?').bind(body.status, orderNumber).run();
+  // changes === 0 means the order number matched nothing; reporting ok here
+  // made the bot say a status was set when it never was.
+  if (!res || !res.meta || !res.meta.changes) return json({ error: 'No such order' }, 404);
   return json({ ok: true });
 }
 

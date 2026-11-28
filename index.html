@@ -223,8 +223,8 @@
         <p class="sub">Fields marked <span class="req">*</span> are required so we can quote you accurately.</p>
         <form id="cakeForm">
           <div class="field">
-            <label for="cakeOccasion">Occasion <span class="req">*</span></label>
-            <select id="cakeOccasion">
+            <label for="cakeOccasion-btn">Occasion <span class="req">*</span></label>
+            <select id="cakeOccasion" aria-label="Occasion">
               <option value="">Select occasion</option>
               <option>Birthday</option><option>Wedding</option><option>Anniversary</option>
               <option>Baby Shower / Naming</option><option>Graduation</option><option>Bridal Shower</option><option>Other</option>
@@ -237,7 +237,7 @@
               <label class="tier-option" id="tierOpt2"><input type="checkbox" name="tier" value="Two Steps" data-count="2">Two Steps</label>
               <label class="tier-option" id="tierOpt3"><input type="checkbox" name="tier" value="Three Steps" data-count="3">Three Steps</label>
               <label class="tier-option" id="tierOpt4"><input type="checkbox" name="tier" value="Four Steps" data-count="4">Four Steps</label>
-              <label class="tier-option" id="tierOpt5plus"><input type="checkbox" name="tier" value="Five+ Steps (Grand/Wedding)" data-count="5">Five+ Steps</label>
+              <label class="tier-option" id="tierOpt5plus"><input type="checkbox" name="tier" value="Five Steps (Grand/Wedding)" data-count="5">Five Steps</label>
               <label class="tier-option" id="tierOptCustom"><input type="checkbox" id="tierCustomCheckbox" value="Custom">Custom</label>
             </div>
             <div class="field tier-custom-field" id="tierCustomField" style="display:none;">
@@ -254,22 +254,28 @@
               <input type="number" id="cakeServings" min="1" placeholder="e.g. 40">
             </div> -->
             <div class="field">
-              <label for="cakeDate">Date Needed <span class="req">*</span></label>
-              <input type="date" id="cakeDate">
+              <label id="cakeDateLabel">Date Needed <span class="req">*</span></label>
+              <div class="date-selects" id="cakeDateGroup" role="group" aria-labelledby="cakeDateLabel">
+                <select id="cakeDateDay" aria-label="Day"></select>
+                <select id="cakeDateMonth" aria-label="Month"></select>
+                <select id="cakeDateYear" aria-label="Year"></select>
+              </div>
+              <input type="hidden" id="cakeDate">
+              <p class="form-note" style="text-align:left; margin-top:8px;">Today up to six months ahead.</p>
             </div>
             <div class="field">
-              <label for="cakeFlavor">Flavor <span class="req">*</span></label>
-              <select id="cakeFlavor">
+              <label for="cakeFlavor-btn">Flavor <span class="req">*</span></label>
+              <select id="cakeFlavor" aria-label="Flavor">
                 <option value="">Select flavor</option>
-                <option>Vanilla</option><option>Chocolate </option>
+                <option>Vanilla</option><option>Chocolate</option>
                 <option>Marble</option><option>Rich-Fruit cake (Wedding)</option><option>Undecided, need guidance</option>
               </select>
             </div>
           </div>
           <div class="field">
-            <label for="cakeFinish">Icing / Finish</label>
-            <select id="cakeFinish">
-              <option value="">Select finish</option>
+            <label for="cakeFinish-btn">Icing / Finish <span class="opt">(optional)</span></label>
+            <select id="cakeFinish" aria-label="Icing / Finish">
+              <option value="">Select finish (optional)</option>
               <option>Classic Buttercream</option><option>Fondant</option><option>Semi-Naked</option><option>Whipped Cream</option>
               <!-- <option>Drip Finish</option><option>Fresh Floral</option><option>Edible Gold Leaf</option> -->
             </select>
@@ -346,7 +352,8 @@
       </div>
       <a class="btn btn-wine" id="cateringBookBtn" href="#">Book Event Catering</a>
     </div>
-    <button type="button" class="menu-scroll-hint" id="menuScrollHint" aria-label="Scroll to the menu">
+    <button type="button" class="menu-scroll-hint" id="menuScrollHint" aria-label="Scroll down to the soups and rice menu">
+      <span class="menu-scroll-hint-text">Scroll down for soups &amp; rice</span>
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
     <div class="reveal mt-lg">
@@ -437,7 +444,7 @@
     <form id="checkoutForm">
       <div class="field" id="checkoutEventTypeField" hidden>
         <label for="checkoutEventType">Event Type <span class="req">*</span></label>
-        <select id="checkoutEventType">
+        <select id="checkoutEventType" aria-label="Event Type">
           <option value="">Select event type</option>
           <option>Wedding</option><option>Birthday</option><option>Owambe / Party</option>
           <option>Corporate</option><option>Burial / Memorial</option><option>Other</option>
@@ -469,7 +476,15 @@
         <label for="checkoutAddress">Delivery / Venue Location <span class="req">*</span></label>
         <input type="text" id="checkoutAddress" placeholder="Full address">
       </div>
-      <div class="field"><label for="checkoutDate">Date Needed <span class="req" id="checkoutDateReq" hidden>*</span></label><input type="date" id="checkoutDate"></div>
+      <div class="field">
+        <label id="checkoutDateLabel">Date Needed <span class="req" id="checkoutDateReq" hidden>*</span></label>
+        <div class="date-selects" id="checkoutDateGroup" role="group" aria-labelledby="checkoutDateLabel">
+          <select id="checkoutDateDay" aria-label="Day"></select>
+          <select id="checkoutDateMonth" aria-label="Month"></select>
+          <select id="checkoutDateYear" aria-label="Year"></select>
+        </div>
+        <input type="hidden" id="checkoutDate">
+      </div>
       <div class="field"><label for="checkoutNotes">Additional Notes</label><textarea id="checkoutNotes" placeholder="Any special requests"></textarea></div>
       <button type="submit" class="btn btn-wine" style="width:100%; justify-content:center;">Send Order via WhatsApp</button>
     </form>

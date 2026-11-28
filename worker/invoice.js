@@ -563,7 +563,9 @@ export function renderInvoice(order) {
   y -= 22;
 
   // Spec §2.6: total first, then payment details left with the logo right.
-  const hasPayment = !!(s.bank_name || s.account_name || s.account_number);
+  // account_name always falls back to the company name, so it cannot prove a
+  // payment account was configured; only a real bank or number can.
+  const hasPayment = !!(s.bank_name || s.account_number);
   if (hasPayment) {
     hrule(y, MARGIN, COL_AMT_R, GOLD, 0.5);
     y -= 15;

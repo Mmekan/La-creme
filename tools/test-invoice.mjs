@@ -73,6 +73,7 @@ ok('unconfigured invoice prints no demo bank', !unconfigured.includes('Demo Bank
 ok('unconfigured invoice prints no demo account', !unconfigured.includes('0123456789'));
 ok('unconfigured invoice prints no placeholder phone', !unconfigured.includes('+234 800 000 0000'));
 ok('unconfigured invoice prints no placeholder address', !unconfigured.includes('Placeholder Road'));
+ok('unconfigured invoice prints no payment block', !unconfigured.includes('PAYMENT DETAILS'));
 
 const configured = pdfText(I.renderInvoice({
   ...order,
