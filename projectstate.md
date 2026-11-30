@@ -1,8 +1,8 @@
 # Project State — La Crème
 
-**Updated:** 2026-11-28 (mobile dock built on `invoice-revision`; not committed)
-**HEAD:** `411fa28` · `invoice-revision`; `main` fast-forwarded to it locally.
-**Neither is pushed, so production still serves the 2026-11-19 build.**
+**Updated:** 2026-11-30 (mobile dock shipped — merged to `main`, so Sonnet rebuilds the site from it)
+**HEAD:** `243336a` · `invoice-revision`, fast-forwarded into `main` and pushed.
+**Production serves whatever Sonnet builds from `main`; the deploy is the merge.**
 
 This is the only live memory file. Update it after each task.
 
