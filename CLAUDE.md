@@ -35,6 +35,7 @@ To work on the site itself:
   - `R2_BASE_URL` / `mediaUrl()` — media (photos/videos) is hosted on Cloudflare R2, not committed to the repo (`img/` is gitignored). Gallery/testimonial items reference media via `mediaUrl('img/...')` or a full external URL; `image: null` / `video: null` renders a placeholder frame instead.
   - Shared helpers used by both pages: `waLink()` / `openWhatsApp()` (build/open a `wa.me` link), `fmtNaira()`, `escapeHtml()` (sanitize any non-literal string before it hits `innerHTML`), `isValidPhone()`, and the modal focus-trap pair `openModal()`/`closeModal()` used by every overlay (lightbox, cake gallery, tier preview, news popup) on both pages.
 - `index.css` is the single shared stylesheet for both pages — there is no per-page CSS split.
+- `index.html` only: below 981px the header (`.nav.hero-toggle`) is hidden and the `.dock` pill (`#mobileDock`) is the only navigation. It has two faces — nav (Home / Gallery / Menu / Cart) and cart summary — switched by `renderDock()` from `refreshCartUI()`, and `#cartWidget` sits outside `#siteNav` (fixed top-right) so the dock can open the same panel. `gallery.html` has **no header at all**; its copy of the dock carries `.dock-persistent` (shown at every width) but only ever shows the nav face — its Cart item is a plain link back to `index.html` and its badge mirrors the item count `saveCartState()` writes as `n` into `lcCartV1`. There is no cart face or checkout button on that page.
 
 `index.js` and `gallery.js` independently duplicate a few things that appear on both pages (e.g. `NEWS_ITEMS`, `shuffleArray`, the news ticker/popup logic, `videoTestimonials`, `testimonials`, `openLightbox`/lightbox rendering, `showToast`). Since there's no module system, keep duplicated logic in sync manually when editing one copy — check the other file for a matching block before assuming a fix is page-local.
 
@@ -57,6 +58,8 @@ Three independent order flows, each ending in a "Send via WhatsApp" button that 
 ### Gallery page (gallery.js)
 
 Masonry-style grid with responsive column count (`columnsForWidth`, `layoutBlock`/`layoutAllBlocks`), infinite scroll (`loadMore`, `sentinelIsNear`), category filtering (`itemsForFilter`, `resetGrid`), and periodic non-photo content mixed into the grid (`interstitials`, `maybeInsertInterstitials` — quote cards, breaks).
+
+The filter bar (`.filter-bar.filter-sticky`) sticks under the news ticker and is a single sideways-scrolling row at every width — the active tab is scrolled into view (`centerActiveFilter()`, `gallery.js`), and `initScrollableFilters()` (`config.js`) drives the edge fades. The chosen filter persists in `sessionStorage` (`lcGalleryFilter`) so leaving for `index.html` and coming back doesn't reset it; `?filter=` still wins. `resetGrid()` bumps `gridToken` so a previous filter's deferred batch can't paint into the new one.
 
 ## Editing conventions to preserve
 

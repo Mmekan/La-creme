@@ -1049,6 +1049,108 @@ section{ padding: 118px 0; position: relative; scroll-margin-top: calc(84px + va
    TOAST (confirmation feedback)
 ============================================================ */
 /* ============================================================
+   MOBILE DOCK — below 981px the header is hidden and this pill is
+   the only navigation. Revealed once the hero scrolls away (same
+   IntersectionObserver as .nav.past-hero in index.js); two mutually
+   exclusive faces — nav while the cart is empty, cart summary once
+   it has items — switched by renderDock().
+============================================================ */
+.dock{
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 180; /* under .cart-backdrop (190) so opening the cart dims it too */
+  width: min(calc(100vw - 32px), 430px);
+  display: flex; padding: 6px;
+  background: var(--ivory); border: 1px solid var(--gold-line);
+  border-radius: 999px; box-shadow: var(--shadow-card);
+}
+.dock[hidden]{ display: none; }
+/* Any open modal hides the dock; openModal()/closeModal() track this. */
+body.modal-open .dock{ display: none !important; }
+/* The first-add walkthrough spotlights the dock's cart button, so the
+   pill has to sit above its backdrop (195) — set by showWalkthroughStep(). */
+body.walkthrough-open .dock{ z-index: 220; }
+.dock-face{ flex: 1 1 auto; display: flex; gap: 4px; }
+.dock-face[hidden]{ display: none; }
+.dock-item{
+  position: relative; flex: 1 1 0; min-height: 52px; min-width: 44px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border-radius: 999px; color: var(--ink);
+  font-family: inherit; font-size: 0.62rem; line-height: 1; letter-spacing: 0.1em;
+  text-align: center; text-transform: uppercase;
+  transition: background .2s ease;
+}
+/* Anchors and buttons share this box: pin both icons to the same 20px
+   block so every item's label sits on the same line. */
+.dock-item svg, .dock-item .dock-logo{ display: block; height: 20px; }
+.dock-item:hover, .dock-item:focus-visible{ background: rgba(24,19,15,0.06); }
+.dock-logo{ height: 20px; width: auto; display: block; }
+.dock-badge{
+  position: absolute; top: 5px; right: calc(50% - 22px);
+  min-width: 16px; height: 16px; padding: 0 4px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: var(--wine); color: #fff;
+  font-size: 0.6rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.dock-badge[hidden]{ display: none; }
+/* Leaves the cart summary for the nav face without emptying the cart. */
+.dock-back{
+  display: flex; align-items: center; justify-content: center;
+  flex: 0 0 44px; min-height: 44px; border-radius: 999px;
+  color: var(--ink); transition: background .2s ease;
+}
+.dock-back:hover, .dock-back:focus-visible{ background: rgba(24,19,15,0.06); }
+.dock-summary{
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  min-width: 0; padding: 0 12px; color: var(--ink); text-align: left;
+}
+.dock-summary span{ font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+.dock-summary strong{
+  max-width: 100%; font-size: 0.92rem; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* .walkthrough-highlight is round for the cart icon; match the pill. */
+.dock-summary.walkthrough-highlight{ border-radius: 999px; }
+.dock-checkout{
+  flex: 1 1 auto; min-height: 52px; padding: 0 18px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: var(--wine); color: var(--ivory);
+  font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase;
+  transition: background .2s ease;
+}
+.dock-checkout:hover{ background: var(--wine-bright); }
+/* Section jumps, opening upward out of the pill. */
+.dock-menu{
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 10px);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 8px;
+  background: var(--ivory); border: 1px solid var(--gold-line);
+  border-radius: 14px; box-shadow: var(--shadow-card);
+}
+.dock-menu[hidden]{ display: none; }
+.dock-menu a{
+  display: flex; align-items: center; min-height: 44px; padding: 0 14px;
+  border-radius: 10px; color: var(--ink); font-size: 0.8rem;
+}
+.dock-menu a:hover, .dock-menu a:focus-visible{ background: rgba(24,19,15,0.06); }
+
+@media (max-width: 980px){
+  /* .hero-toggle is index.html's nav only — gallery.html keeps its own. */
+  .nav.hero-toggle{ display: none !important; }
+  .cart-widget .cart-icon-btn{ display: none; } /* one cart entry point: the dock */
+  /* The dock's own jump targets land at the viewport top, where the
+     fixed news ticker would cover them — sections carry their own
+     scroll-margin for the desktop nav, these three lists do not. */
+  #soupList, #riceList, #proteinList{ scroll-margin-top: calc(24px + var(--ticker-h)); }
+  /* Lift the back-to-top button clear of the dock (its sibling in index.html; other pages keep the usual spot). */
+  .dock ~ .scroll-top-btn{ bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 981px){
+  /* Desktop keeps the header on index.html; gallery.html has none, so
+     its dock is marked .dock-persistent and shows at every width. */
+  .dock:not(.dock-persistent){ display: none !important; }
+}
+
+/* ============================================================
    BACK TO TOP — shown once the page has scrolled a bit (see the
    scroll listener in index.js/gallery.js), hidden with the [hidden]
    attribute (not just opacity) below that so it's never in the tab
@@ -1102,9 +1204,28 @@ section{ padding: 118px 0; position: relative; scroll-margin-top: calc(84px + va
   backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(24,19,15,0.08);
 }
+/* One row at every width: the strip scrolls sideways rather than
+   wrapping, and the tapped tab is scrolled into view (gallery.js). */
 .gal-filters{
-  display:flex; gap: 10px; flex-wrap: wrap; justify-content:center;
+  display:flex; gap: 10px; flex-wrap: nowrap; justify-content:flex-start;
+  overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 16px;
+  -webkit-overflow-scrolling: touch;
   padding: 18px 28px;
+}
+.gal-filter{ scroll-snap-align: center; }
+/* Edge fades so it's visible that the tab strip continues past the
+   screen — the classes ride along with the real scroll position. */
+.gal-filters.can-scroll-right{
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent);
+}
+.gal-filters.can-scroll-left{
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px);
+}
+.gal-filters.can-scroll-left.can-scroll-right{
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 46px), transparent);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 46px), transparent);
 }
 /* Shown only while the bar can actually scroll (initScrollableFilters
    in config.js sets .is-scrollable) and until the user has swiped it
@@ -1224,26 +1345,7 @@ section{ padding: 118px 0; position: relative; scroll-margin-top: calc(84px + va
 .gal-end-ctas{ display:flex; gap: 14px; justify-content:center; flex-wrap:wrap; margin-top: 30px; }
 
 @media (max-width: 560px){
-  .gal-filters{
-    padding: 14px 16px; justify-content:flex-start; flex-wrap:nowrap;
-    overflow-x:auto; scroll-snap-type: x proximity; scroll-padding-inline: 16px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .gal-filter{ scroll-snap-align: center; }
-  /* Edge fades so it's visible that the tab strip continues past the
-     screen — the classes ride along with the real scroll position. */
-  .gal-filters.can-scroll-right{
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent);
-  }
-  .gal-filters.can-scroll-left{
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px);
-    mask-image: linear-gradient(to right, transparent 0, #000 24px);
-  }
-  .gal-filters.can-scroll-left.can-scroll-right{
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 46px), transparent);
-    mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 46px), transparent);
-  }
+  .gal-filters{ padding: 14px 16px; }
   .gal-grid{ padding: 40px 16px 0; }
   .gal-break{ padding: 44px 4px 26px; gap:16px; }
   .gb-text{ white-space:normal; }
@@ -1283,20 +1385,12 @@ html{ -webkit-tap-highlight-color: transparent; }
   .order-summary{ position: sticky; top: calc(96px + var(--ticker-h)); }
 }
 
-/* Taken out of .nav .container's flex flow entirely (rather than
-   sitting as a third flex item) so it's pinned to the same top-right
-   spot at all times — hero or scrolled, mobile or desktop — instead
-   of following wherever the brand/links crossfade or the mobile
-   column-stack happens to put it. That mobile column-stack
-   (align-items:center, see the 480px breakpoint above) was also why
-   .cart-dropdown's `right:0` used to render off-screen: it centered
-   .cart-widget horizontally, so "flush right of the icon" landed
-   nowhere near the real right edge. */
+/* Pinned to the viewport's top-right, outside the header entirely, so
+   it keeps the same spot (and the panel the dock opens still anchors
+   here) when the header is hidden below 981px. The offset matches
+   where the icon sat inside the unscrolled nav. */
 .cart-widget{
-  position: absolute; top: 50%; right: 28px; transform: translateY(-50%);
-}
-@media (max-width: 480px){
-  .cart-widget{ top: 0; transform: none; }
+  position: fixed; top: calc(var(--ticker-h) + 20px); right: 28px; z-index: 210;
 }
 .cart-icon-btn{
   position: relative; width: 38px; height: 38px; border-radius: 50%;
@@ -1304,8 +1398,10 @@ html{ -webkit-tap-highlight-color: transparent; }
   color: var(--ivory); transition: color .3s ease, background .2s ease;
 }
 .cart-icon-btn:hover{ background: rgba(251,244,233,0.12); }
-.nav.scrolled .cart-icon-btn{ color: var(--ink); }
-.nav.scrolled .cart-icon-btn:hover{ background: rgba(24,19,15,0.06); }
+/* The widget is no longer inside .nav, so it reads the scrolled state
+   off the body class index.js toggles alongside .nav.scrolled. */
+.cart-on-light .cart-icon-btn{ color: var(--ink); }
+.cart-on-light .cart-icon-btn:hover{ background: rgba(24,19,15,0.06); }
 
 /* Periodic attention nudge — see the cart-icon pulse interval in
    index.js — a quick scale/ring pulse, not a loop, so it reads as a
@@ -1315,7 +1411,7 @@ html{ -webkit-tap-highlight-color: transparent; }
   70%{ box-shadow: 0 0 0 10px rgba(155,30,30,0); }
   100%{ box-shadow: 0 0 0 0 rgba(155,30,30,0); }
 }
-.cart-icon-btn.cart-pulse{ animation: cartIconPulse 1s ease-out; }
+.cart-icon-btn.cart-pulse, .dock-item.cart-pulse{ animation: cartIconPulse 1s ease-out; }
 
 .cart-icon-badge{
   position:absolute; top:-2px; right:-4px; min-width: 18px; height: 18px; padding: 0 4px;

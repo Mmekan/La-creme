@@ -99,21 +99,53 @@ const genericWaMessage = `Hello ${CONFIG.businessName}! I saw your gallery and I
 ============================================================ */
 
 /* ============================================================
-   NAV BEHAVIOR
+   DOCK — this page has no top navbar, so the bottom dock (see
+   .dock-persistent in index.css) is its navigation at every width.
+   It only ever shows the nav face; the Cart item links back to
+   index.html and its badge mirrors the saved item count.
 ============================================================ */
-const siteNav = document.getElementById('siteNav');
-window.addEventListener('scroll', ()=>{
-  siteNav.classList.toggle('scrolled', window.scrollY > 40);
-});
-// The logo mark stays hidden (nav-links only) until the gallery-hero
-// section scrolls out of view, then fades in — see .nav.past-hero
-// .nav-logo in index.css.
-const galleryHero = document.querySelector('.gallery-hero');
-if(galleryHero){
-  new IntersectionObserver((entries)=>{
-    entries.forEach(entry=> siteNav.classList.toggle('past-hero', !entry.isIntersecting));
-  }, { threshold: 0 }).observe(galleryHero);
+const dockCartBtn = document.getElementById('dockCartBtn');
+const dockBadge   = document.getElementById('dockBadge');
+const dockMenuBtn = document.getElementById('dockMenuBtn');
+const dockMenu    = document.getElementById('dockMenu');
+
+// Mirrors of CART_STORAGE_KEY / CART_TTL_MS in index.js — keep in step.
+const CART_STORAGE_KEY = 'lcCartV1';
+const CART_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+
+// The cart itself only exists on index.html; it saves a count alongside
+// the order, which is all this page needs for the badge.
+function readCartSummary(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || 'null');
+    if(!saved || !(Date.now() - saved.t < CART_TTL_MS)) return null;
+    // Carts saved before index.js wrote this have no count to show.
+    if(typeof saved.n !== 'number') return null;
+    return { count: saved.n, total: saved.tot };
+  }catch(e){ return null; }
 }
+
+function renderDock(){
+  const cart = readCartSummary();
+  const count = cart ? cart.count : 0;
+  dockBadge.hidden = count === 0;
+  dockBadge.textContent = count;
+  dockCartBtn.setAttribute('aria-label', count ? `Your order, ${count} item${count === 1 ? '' : 's'}` : 'Your order');
+}
+renderDock();
+
+function setDockMenu(open){
+  dockMenu.hidden = !open;
+  dockMenuBtn.setAttribute('aria-expanded', String(open));
+}
+dockMenuBtn.addEventListener('click', (e)=>{ e.stopPropagation(); setDockMenu(dockMenu.hidden); });
+document.addEventListener('click', (e)=>{
+  if(dockMenu.hidden) return;
+  if(e.target && !e.target.isConnected) return;
+  if(dockMenu.contains(e.target) || dockMenuBtn.contains(e.target)) return;
+  setDockMenu(false);
+});
+document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape' && !dockMenu.hidden) setDockMenu(false); });
 
 /* ============================================================
    BACK TO TOP
@@ -370,6 +402,9 @@ const galSentinel = document.getElementById('galSentinel');
 let activeFilter = 'All';
 let workingItems = [];
 let nextIndex = 0;
+// Bumped by every resetGrid(): a batch's deferred layout callback from
+// the previous filter must not load or end-card against the new one.
+let gridToken = 0;
 let loading = false;
 let insertedInterstitials = new Set();
 let currentBlock = null;
@@ -401,6 +436,7 @@ function sentinelIsNear(){
 function loadMore(){
   if(loading || nextIndex >= workingItems.length) return;
   loading = true;
+  const token = gridToken;
 
   // A batch is always BATCH_SIZE items, regardless of how often the
   // category changes within it — a category change (or an interstitial)
@@ -430,6 +466,7 @@ function loadMore(){
   loading = false;
   const blocks = [...touchedBlocks];
   requestAnimationFrame(()=>{
+    if(token !== gridToken) return; // a filter change replaced this batch
     blocks.forEach(layoutBlock);
     staggerReveal(newTiles);
     // IntersectionObserver only fires on boundary crossings — if the
@@ -442,6 +479,7 @@ function loadMore(){
   });
 }
 function resetGrid(filter){
+  gridToken++;
   galGrid.innerHTML = '';
   activeFilter = filter;
   workingItems = itemsForFilter(filter);
@@ -465,9 +503,21 @@ new IntersectionObserver((entries)=>{
    instead of duplicating a chunk of galleryItems into index.js.
 ============================================================ */
 const galFilters = document.getElementById('galFilters');
+// The chosen tab survives leaving for index.html (the dock's Menu links)
+// and coming back; ?filter= in the URL still wins when it is present.
+const FILTER_KEY = 'lcGalleryFilter';
+let savedFilter = null;
+try{ savedFilter = sessionStorage.getItem(FILTER_KEY); }catch(e){}
 const urlFilter = new URLSearchParams(location.search).get('filter');
-const initialFilter = filterCategories.includes(urlFilter) ? urlFilter : 'All';
+const initialFilter = filterCategories.includes(urlFilter) ? urlFilter
+  : filterCategories.includes(savedFilter) ? savedFilter : 'All';
 activeFilter = initialFilter;
+
+// Keeps the active tab inside the one-row scroller.
+function centerActiveFilter(){
+  const btn = galFilters.querySelector('.gal-filter.active');
+  if(btn) btn.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
 
 function buildFilterButtons(){
   galFilters.replaceChildren();
@@ -481,6 +531,8 @@ function buildFilterButtons(){
       galFilters.querySelectorAll('.gal-filter').forEach(b=> b.classList.remove('active'));
       btn.classList.add('active');
       resetGrid(cat);
+      try{ sessionStorage.setItem(FILTER_KEY, cat); }catch(e){}
+      centerActiveFilter();
     });
     galFilters.appendChild(btn);
   });
@@ -488,11 +540,8 @@ function buildFilterButtons(){
 buildFilterButtons();
 const syncGalFilters = initScrollableFilters(galFilters);
 
-// Only matters when the tab bar itself scrolls (narrow screens) and
-// the pre-selected filter isn't the first tab — keeps the active
-// one from landing off-screen.
-const initialFilterBtn = galFilters.querySelector('.gal-filter.active');
-if(initialFilterBtn && activeFilter !== 'All') initialFilterBtn.scrollIntoView({ inline: 'center', block: 'nearest' });
+// The restored filter can be far along the strip — bring it into view.
+if(activeFilter !== 'All') centerActiveFilter();
 
 resetGrid(initialFilter);
 
@@ -522,6 +571,7 @@ function mergeManifestItems(items){
   recomputeCategoryCounts();
   buildFilterButtons();
   syncGalFilters(); // rebuilt tabs may have widened the strip past the screen again
+  centerActiveFilter(); // rebuilding the tabs resets the strip's scroll position
   // Re-render. This can reshuffle the grid once shortly after load if
   // the API was slow — acceptable, because the alternative (never
   // refreshing) would leave approved photos invisible until a reload.

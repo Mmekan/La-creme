@@ -154,7 +154,12 @@ function flagInvalidPicker(picker){
 ============================================================ */
 const siteNav = document.getElementById('siteNav');
 window.addEventListener('scroll', ()=>{
-  siteNav.classList.toggle('scrolled', window.scrollY > 40);
+  const scrolled = window.scrollY > 40;
+  siteNav.classList.toggle('scrolled', scrolled);
+  // .cart-widget now lives outside the header (so the dock can open it
+  // below 981px), so it takes its colour from this body class instead
+  // of the old `.nav.scrolled` descendant selector.
+  document.body.classList.toggle('cart-on-light', scrolled);
 });
 
 /* ============================================================
@@ -178,8 +183,13 @@ scrollTopBtn.addEventListener('click', ()=> window.scrollTo({ top: 0, behavior: 
 // swaps out for the Gallery/Cakes/Catering links (see .nav.past-hero
 // in index.css).
 const heroSection = document.getElementById('home');
+const mobileDock = document.getElementById('mobileDock');
 const heroObserver = new IntersectionObserver((entries)=>{
-  entries.forEach(entry=> siteNav.classList.toggle('past-hero', !entry.isIntersecting));
+  entries.forEach(entry=>{
+    siteNav.classList.toggle('past-hero', !entry.isIntersecting);
+    // Same signal reveals the mobile dock (the CSS keeps it off desktop).
+    mobileDock.hidden = entry.isIntersecting;
+  });
 }, { threshold: 0 });
 heroObserver.observe(heroSection);
 
@@ -2523,6 +2533,70 @@ const cartDropdown      = document.getElementById('cartDropdown');
 const cartDropdownBody  = document.getElementById('cartDropdownBody');
 const cartDropdownTotal = document.getElementById('cartDropdownTotal');
 
+/* ============================================================
+   MOBILE DOCK — the only navigation below 981px (see .dock in
+   index.css). renderDock() keeps its two faces in step with the
+   cart; its cart button opens the same dropdown the header icon
+   does, and its menu pops the section list straight up.
+============================================================ */
+const dockNavFace     = document.getElementById('dockNavFace');
+const dockCartFace    = document.getElementById('dockCartFace');
+const dockCartBtn     = document.getElementById('dockCartBtn');
+const dockBackBtn     = document.getElementById('dockBackBtn');
+const dockMenuBtn     = document.getElementById('dockMenuBtn');
+const dockMenu        = document.getElementById('dockMenu');
+const dockBadge       = document.getElementById('dockBadge');
+const dockCartSummary = document.getElementById('dockCartSummary');
+const dockCartCount   = document.getElementById('dockCartCount');
+const dockCartTotal   = document.getElementById('dockCartTotal');
+
+// Back from the cart summary pins the nav face so the shopper can browse
+// on; the next add or removal unpins it so the fresh total shows again.
+let dockNavPinned = false;
+let dockCountSeen = 0;
+
+function renderDock(){
+  const { count, total } = getCartTotals();
+  if(count !== dockCountSeen){ dockCountSeen = count; dockNavPinned = false; }
+  const showNav = count === 0 || dockNavPinned;
+  dockNavFace.hidden = !showNav;
+  dockCartFace.hidden = showNav;
+  dockBadge.hidden = count === 0;
+  dockBadge.textContent = count;
+  dockCartCount.textContent = count === 1 ? '1 item' : `${count} items`;
+  // Cakes carry no price until the spec is quoted on WhatsApp, so a
+  // cake-only cart has a count but nothing to total.
+  dockCartTotal.textContent = total ? fmtNaira(total) : 'Price on WhatsApp';
+}
+dockBackBtn.addEventListener('click', ()=>{ dockNavPinned = true; renderDock(); });
+
+function setDockMenu(open){
+  dockMenu.hidden = !open;
+  dockMenuBtn.setAttribute('aria-expanded', String(open));
+}
+dockMenuBtn.addEventListener('click', (e)=>{ e.stopPropagation(); setDockMenu(dockMenu.hidden); });
+// Same detached-target guard as the cart's outside-click listener: the
+// tap that rebuilt a row can reach here with a target already gone.
+document.addEventListener('click', (e)=>{
+  if(dockMenu.hidden) return;
+  if(e.target && !e.target.isConnected) return;
+  if(dockMenu.contains(e.target) || dockMenuBtn.contains(e.target)) return;
+  setDockMenu(false);
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape' && !dockMenu.hidden) setDockMenu(false);
+});
+// The links themselves scroll (native anchors + smooth scrolling); the
+// only job here is to get the list out of the way afterwards.
+dockMenu.addEventListener('click', (e)=>{ if(e.target.closest('a')) setDockMenu(false); });
+
+dockCartBtn.addEventListener('click', ()=>{
+  if(!getCartTotals().count){ showToast('Your cart is empty.'); return; }
+  toggleCartDropdown();
+});
+dockCartSummary.addEventListener('click', toggleCartDropdown);
+document.getElementById('dockCheckoutBtn').addEventListener('click', openCheckoutModal);
+
 /* The catering CTA sits above the menu with nothing below it to hint that
    the soups and rice carry on past it. This scrolls to them, and respects
    a reduced-motion preference by jumping instead of gliding. */
@@ -2833,9 +2907,16 @@ new IntersectionObserver((entries)=>{
 }, { threshold: 0 }).observe(cartIconBtn);
 
 setInterval(()=>{
-  if(!cartIconInView || !getCartTotals().count) return;
-  cartIconBtn.classList.add('cart-pulse');
-  setTimeout(()=> cartIconBtn.classList.remove('cart-pulse'), 1000);
+  if(!getCartTotals().count) return;
+  // Below 981px the header icon is hidden, so the nudge lands on the
+  // dock's Cart button instead — and only while that face is showing
+  // (the cart summary already states the count and total).
+  const target = isDesktopCart()
+    ? (cartIconInView ? cartIconBtn : null)
+    : (!mobileDock.hidden && !dockNavFace.hidden ? dockCartBtn : null);
+  if(!target) return;
+  target.classList.add('cart-pulse');
+  setTimeout(()=> target.classList.remove('cart-pulse'), 1000);
 }, 20000);
 
 function scheduleCartAutoDismiss(){
@@ -2945,6 +3026,9 @@ function showWalkthroughStep({ target, text, storageKey }){
   if(walkthroughActive) walkthroughActive();
 
   walkthroughTipText.textContent = text;
+  // Lifts the mobile dock above the walkthrough backdrop so its cart
+  // button can be the thing being pointed at (see index.css).
+  document.body.classList.add('walkthrough-open');
   walkthroughBackdrop.hidden = false;
   walkthroughTip.hidden = false;
   target.classList.add('walkthrough-highlight');
@@ -2967,6 +3051,7 @@ function showWalkthroughStep({ target, text, storageKey }){
     clearTimeout(autoDismissTimer);
     walkthroughBackdrop.classList.remove('open');
     walkthroughTip.classList.remove('open');
+    document.body.classList.remove('walkthrough-open');
     target.classList.remove('walkthrough-highlight');
     unlockBodyScroll('walkthrough');
     window.removeEventListener('resize', reposition);
@@ -3102,7 +3187,11 @@ function updateCartIcon(){
     // unexplained dropdown popping open.
     if(isFirstEverAdd && !hasSeenWalkthrough(WALKTHROUGH_CART_KEY)){
       showWalkthroughStep({
-        target: cartIconBtn,
+        // The header icon is hidden below 981px. There the dock shows
+        // its cart face after an add, so the summary button (which
+        // opens the dropdown) is the thing to point at — the nav
+        // face's Cart button is hidden at that moment.
+        target: isDesktopCart() ? cartIconBtn : dockCartSummary,
         text: 'Click here to view & edit everything in your order, then checkout.',
         storageKey: WALKTHROUGH_CART_KEY
       });
@@ -3177,10 +3266,13 @@ let cartRestoring = true;
 function saveCartState(){
   if(cartRestoring) return;
   try{
-    const empty = !getCartTotals().count;
-    if(empty){ localStorage.removeItem(CART_STORAGE_KEY); return; }
+    // n/tot are a summary for gallery.js, which has no cart code of its
+    // own but shows the same count and total in its dock.
+    const { count, total } = getCartTotals();
+    if(!count){ localStorage.removeItem(CART_STORAGE_KEY); return; }
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({
-      t: Date.now(), ff: ffState, sl: cakeSliceQty, cat: catState, cake: cakeCart, cid: cakeIdCounter
+      t: Date.now(), n: count, tot: total,
+      ff: ffState, sl: cakeSliceQty, cat: catState, cake: cakeCart, cid: cakeIdCounter
     }));
   }catch(e){ /* private mode / quota — persistence is best-effort */ }
 }
@@ -3269,7 +3361,10 @@ function restoreCartState(){
   refreshCartUI();
 }
 
-function refreshCartUI(){ syncCartStates(); updateCartIcon(); saveCartState(); }
+// renderDock() before updateCartIcon(): the first-add walkthrough in
+// there spotlights the dock's cart summary, which has to be showing
+// already or it measures as a zero-size rect.
+function refreshCartUI(){ syncCartStates(); renderDock(); updateCartIcon(); saveCartState(); }
 
 /* ============================================================
    GALLERY → MENU ARRIVALS — the gallery lightbox's Order button

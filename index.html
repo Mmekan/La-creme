@@ -88,33 +88,37 @@
       <!-- <a href="#" class="nav-cta" id="navWaBtn">Chat on WhatsApp</a> -->
     </nav>
 
-    <!-- Finger Foods + Catering cart. Hidden until something's in it;
-         cakes go straight to WhatsApp so they never appear here. -->
-    <div class="cart-widget" id="cartWidget" hidden>
-      <button type="button" class="cart-icon-btn" id="cartIconBtn" aria-haspopup="true" aria-expanded="false" aria-label="View your order">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 8h12l-1.1 11.2a2 2 0 0 1-2 1.8H9.1a2 2 0 0 1-2-1.8L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
-        <span class="cart-icon-badge" id="cartIconBadge">0</span>
-      </button>
-      <div class="cart-dropdown" id="cartDropdown" hidden>
-        <div class="cart-dropdown-head">
-          <h3>Your Order</h3>
-          <div class="cart-dropdown-head-actions">
-            <button type="button" class="cart-clear-btn" id="cartClearBtn">Clear Cart</button>
-            <button type="button" class="cart-dropdown-close" id="cartDropdownClose" aria-label="Close">&times;</button>
-          </div>
-        </div>
-        <div class="cart-dropdown-body" id="cartDropdownBody"></div>
-        <div class="cart-dropdown-foot">
-          <div class="cart-dropdown-total-row">
-            <span>Estimated Total</span>
-            <strong id="cartDropdownTotal">&#8358;0</strong>
-          </div>
-          <button type="button" class="btn btn-wine" id="cartCheckoutAllBtn" style="width:100%; justify-content:center;">Checkout All</button>
-        </div>
-      </div>
-    </div>
   </div>
 </header>
+
+<!-- Finger Foods + Catering cart. Hidden until something's in it;
+     cakes go straight to WhatsApp so they never appear here. A
+     top-level sibling of the header (not inside #siteNav) so the
+     panel still works below 981px, where the header is hidden and the
+     dock is the only way in — see .cart-widget in index.css. -->
+<div class="cart-widget" id="cartWidget" hidden>
+  <button type="button" class="cart-icon-btn" id="cartIconBtn" aria-haspopup="true" aria-expanded="false" aria-label="View your order">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 8h12l-1.1 11.2a2 2 0 0 1-2 1.8H9.1a2 2 0 0 1-2-1.8L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+    <span class="cart-icon-badge" id="cartIconBadge">0</span>
+  </button>
+  <div class="cart-dropdown" id="cartDropdown" hidden>
+    <div class="cart-dropdown-head">
+      <h3>Your Order</h3>
+      <div class="cart-dropdown-head-actions">
+        <button type="button" class="cart-clear-btn" id="cartClearBtn">Clear Cart</button>
+        <button type="button" class="cart-dropdown-close" id="cartDropdownClose" aria-label="Close">&times;</button>
+      </div>
+    </div>
+    <div class="cart-dropdown-body" id="cartDropdownBody"></div>
+    <div class="cart-dropdown-foot">
+      <div class="cart-dropdown-total-row">
+        <span>Estimated Total</span>
+        <strong id="cartDropdownTotal">&#8358;0</strong>
+      </div>
+      <button type="button" class="btn btn-wine" id="cartCheckoutAllBtn" style="width:100%; justify-content:center;">Checkout All</button>
+    </div>
+  </div>
+</div>
 
 <!-- Cart focus backdrop — a top-level sibling (not nested inside
      .cart-widget, which has its own transform and would otherwise
@@ -534,6 +538,52 @@
 
 <!-- Debounced announcements for screen readers -->
 <div class="sr-only" id="cartLive" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Mobile bottom dock — below 981px the header is hidden (see the
+     max-width: 980px block in index.css) and this is the site's only
+     navigation. Two mutually exclusive faces: the nav face while the
+     cart is empty, the cart face once it has items — switched by
+     renderDock() in index.js. It reveals itself once the hero scrolls
+     away, off the same IntersectionObserver as .nav.past-hero. -->
+<nav class="dock" id="mobileDock" aria-label="Quick navigation" hidden>
+  <div class="dock-face" id="dockNavFace">
+    <a href="#home" class="dock-item">
+      <img src="assets/logo-nav.png" alt="" class="dock-logo"><span>Home</span>
+    </a>
+    <a href="gallery.html" class="dock-item">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>
+      <span>Gallery</span>
+    </a>
+    <button type="button" class="dock-item" id="dockMenuBtn" aria-expanded="false" aria-controls="dockMenu" aria-haspopup="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <span>Menu</span>
+    </button>
+    <button type="button" class="dock-item" id="dockCartBtn" aria-haspopup="true" aria-label="View your order">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 8h12l-1.1 11.2a2 2 0 0 1-2 1.8H9.1a2 2 0 0 1-2-1.8L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+      <span>Cart</span>
+      <span class="dock-badge" id="dockBadge" hidden>0</span>
+    </button>
+  </div>
+  <div class="dock-face" id="dockCartFace" hidden>
+    <button type="button" class="dock-back" id="dockBackBtn" aria-label="Back to navigation">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <button type="button" class="dock-summary" id="dockCartSummary">
+      <span id="dockCartCount">0 items</span>
+      <strong id="dockCartTotal">&#8358;0</strong>
+    </button>
+    <button type="button" class="dock-checkout" id="dockCheckoutBtn">Go to checkout</button>
+  </div>
+  <div class="dock-menu" id="dockMenu" hidden>
+    <a href="#cakes">Cakes</a>
+    <a href="#finger-foods">Finger Foods</a>
+    <a href="#soupList">Soups</a>
+    <a href="#riceList">Rice</a>
+    <a href="#proteinList">Proteins</a>
+    <a href="#about">About</a>
+    <a href="#contact">Contact</a>
+  </div>
+</nav>
 
 <!-- Back to top -->
 <button type="button" class="scroll-top-btn" id="scrollTopBtn" aria-label="Back to top" hidden>

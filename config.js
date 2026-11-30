@@ -370,9 +370,15 @@ function bindMediaSkeleton(frameEl, mediaEl){
 ============================================================ */
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// Counted, not keyed, because overlays can stack (e.g. the news popup
+// under a checkout). body.modal-open is what hides the mobile dock.
+let openModalCount = 0;
+
 function openModal(modalEl){
   modalEl._lastFocused = document.activeElement;
+  if(!modalEl.classList.contains('open')) openModalCount++;
   modalEl.classList.add('open');
+  document.body.classList.add('modal-open');
   // Any close control inside the modal marked data-modal-close just
   // works, from any page — the sticky bar a tall panel gains at the
   // bottom is one of these.
@@ -396,7 +402,9 @@ function openModal(modalEl){
 }
 
 function closeModal(modalEl){
+  if(modalEl.classList.contains('open')) openModalCount = Math.max(0, openModalCount - 1);
   modalEl.classList.remove('open');
+  document.body.classList.toggle('modal-open', openModalCount > 0);
   if(modalEl._trapHandler){
     modalEl.removeEventListener('keydown', modalEl._trapHandler);
     modalEl._trapHandler = null;

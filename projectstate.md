@@ -1,8 +1,8 @@
 # Project State — La Crème
 
-**Updated:** 2026-11-19 (D0–D6 done; everything deployed)
-**HEAD:** `4c1504f` · `invoice-revision` pushed, `main` fast-forwarded to the
-same commit and live on Sonnet.
+**Updated:** 2026-11-28 (mobile dock built on `invoice-revision`; not committed)
+**HEAD:** `411fa28` · `invoice-revision`; `main` fast-forwarded to it locally.
+**Neither is pushed, so production still serves the 2026-11-19 build.**
 
 This is the only live memory file. Update it after each task.
 
@@ -16,6 +16,67 @@ pricing, bot) are **built, committed and deployed** — the live Worker is the
 
 Work is now organised as a deployment plan, D0 → D6. **D0 was local; D1–D6
 touch the remote and each needs explicit approval.**
+
+### 2026-11-28 — `411fa28` (local; not deployed)
+
+- Every dropdown on `index.html` (occasion, flavour, finish, date
+  day/month/year, event type, tier inches) is the shared mounted listbox;
+  the native selects stay in the markup, hidden in place. Tier inches mount
+  inside `buildTierRow`, so each new step gets one.
+- Cake Slices take a flavour and Add to Cart, one cart line per flavour.
+- Desktop/iPad cart fixes: `openCartDropdown` patches in place instead of
+  rebuilding under the click, detached-target clicks no longer close it, and
+  menu-row `+` bumps suppress the same click.
+- Checkout remembers name/phone/delivery/address for repeat orders
+  (`lcCheckoutV1`), on the cart's 3-day clock, cleared by Clear Cart.
+- Worker: body cap counts bytes; `PATCH /api/orders/:no` 404s when nothing
+  matched; invoice payment block needs a real bank/account number.
+- Verified: `test-invoice` 35/35, `test-bot` 67/67, `test-catalogue-price`
+  59/59, `node --check index.js` clean. **Device pass on this batch is still
+  the owner's.**
+
+### 2026-11-28 — mobile bottom dock (built, not committed)
+
+Below 981px only: the header (logo included) is `display:none` and a fixed
+bottom pill (`#mobileDock`, `.dock`) is the only navigation — safe-area
+aware, revealed once the hero leaves the viewport off the existing
+`.nav.past-hero` observer. Two mutually exclusive faces, switched by
+`renderDock()` from `refreshCartUI()`: Home / Gallery / Menu (popover of
+section jumps) / Cart while the cart is empty, and `N items` + total + `Go
+to checkout` when it isn't — a cake-only cart reads `Price on WhatsApp`.
+One cart entry point on mobile: `.cart-widget` moved out of `#siteNav` to a
+fixed top-right position, its trigger icon hidden below 981px, the panel
+opening from the dock with all existing behaviour. The dock hides while any
+modal is open (`body.modal-open`, counted in `config.js`), and the one-time
+first-add walkthrough spots the dock's cart button on mobile. Desktop
+unchanged. Refinements (2026-11-30): the cart face carries a Back button
+that pins the nav face until the next add/removal, the 20s attention pulse
+now lands on the dock's Cart button on mobile, and the first-add walkthrough
+spotlights the dock's cart summary (the nav face's Cart button is hidden at
+that moment). Dock items were also normalised on 2026-11-30: every icon
+(`<svg>` or the Home logo `<img>`) is a 20px block inside the item, so the
+anchors and buttons of both pages' docks share one baseline and one row
+height. Device pass at 375 / 768 / 1280 is still the owner's.
+
+### 2026-11-30 — gallery page follows the dock (built, not committed)
+
+`gallery.html` no longer has a top navbar at all: the bottom dock is its
+navigation at every width (`.dock-persistent`), with the same buttons —
+Home / Gallery / Menu (section jumps that point at `index.html#...`) /
+Cart. Unlike the home page's dock it never switches faces: it stays on
+the nav button row, its Cart item is a plain link back to `index.html`,
+and its badge shows the item count (owner's call, 2026-11-30 — the cart
+summary / *Go to checkout* face was dropped from this page). The cart
+itself still lives only on `index.html`; `saveCartState()` writes an
+`n`/`tot` summary into `lcCartV1`, and gallery reads `n` for the badge.
+Carts saved before this build carry no count, so the badge stays hidden
+until index saves them again.
+Taking the header away also uncovered the filter bar: it sticks directly
+under the news ticker, is one sideways-scrolling row at every width, and
+the selected tab is kept in view, persisted in `sessionStorage`
+(`lcGalleryFilter`) so a trip to `index.html` and back doesn't reset it.
+`resetGrid()` now bumps a `gridToken` so a previous filter's deferred
+batch cannot paint into the new one.
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -122,12 +183,11 @@ is what ships it, and that is a live deploy — same approval bar as D3.
 
 ### D6 landmine
 
-`index.js` is **CRLF in both the blob and the working copy**. A normal
-`git add` rewrites it to LF and produces a ~5,000-line diff. Stage it as
-`git hash-object -w --no-filters index.js` then
-`git update-index --cacheinfo 100644,<hash>,index.js`. `config.js` is the
-opposite (LF blob, CRLF worktree); `worker/index.js` and `tools/*.mjs` are
-LF throughout.
+**Busted 2026-11-28.** `index.js` no longer has the CRLF landmine: a plain
+`git add index.js` in `411fa28` produced the real 779-line diff, not a
+~5,000-line rewrite. `git` warned only the usual "LF will be replaced by
+CRLF" (blob is LF, autocrlf converts on checkout), which is harmless. Stage
+these files normally; do not use the `hash-object --no-filters` dance.
 
 ---
 
@@ -177,11 +237,14 @@ are live but low-consequence; none block D1–D3.
   each.
 - `ensureBatch` can race on `client_batch_id` (UNIQUE), and
   `uploadRateLimited` is check-then-write, so a burst can slip past its cap.
-- `hasPayment` turns true from `account_name` alone, so a PDF can print an
-  empty payment block.
+- ~~`hasPayment` turns true from `account_name` alone~~ — fixed in `411fa28`
+  (needs a real `bank_name` or `account_number`; assert added to
+  `test-invoice`).
+- ~~`handleUpdateOrder` reports success for an order that does not exist; the
+  body cap counts characters, not bytes~~ — fixed in `411fa28` (404 on
+  zero changes; `TextEncoder` byte count).
 - `money()` is duplicated in `bot.js` and `invoice.js`; `handleListOrders`
-  does `SELECT *` across 300 orders; `handleUpdateOrder` reports success for
-  an order that does not exist; the body cap counts characters, not bytes.
+  does `SELECT *` across 300 orders.
 
 ---
 
@@ -191,7 +254,11 @@ Reported 2026-11-06, **not diagnosed**. Tapping the size-plate/tray or
 quantity selectors on mobile paints a faint blue rectangle slightly *below*
 the tapped spot and selects nothing. Suspects: tap-highlight offset from the
 real hit area, or a listener on a wrapper that the visual sits outside of.
-Next step is an instrumented page on the owner's real device.
+
+**Likely fixed by `411fa28`, unverified:** every selector on those paths is
+now a mounted listbox (`<div>` + hidden select), so no native picker or
+size-plate offset remains. Close this only after a re-test on the owner's
+device.
 
 ---
 
