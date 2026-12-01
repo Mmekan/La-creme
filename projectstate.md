@@ -1,7 +1,7 @@
 # Project State — La Crème
 
-**Updated:** 2026-11-30 (mobile dock shipped — merged to `main`, so Sonnet rebuilds the site from it)
-**HEAD:** `243336a` · `invoice-revision`, fast-forwarded into `main` and pushed.
+**Updated:** 2026-12-01 (Worker deployed; `/price` catalogue picker)
+**HEAD:** `1b08d3b` · `main` == `origin/main`; `invoice-revision` at the same commit.
 **Production serves whatever Sonnet builds from `main`; the deploy is the merge.**
 
 This is the only live memory file. Update it after each task.
@@ -12,12 +12,46 @@ This is the only live memory file. Update it after each task.
 
 Phases 0–6 (the customer's 14-item change list) and R1–R3.5 (PDF invoice,
 pricing, bot) are **built, committed and deployed** — the live Worker is the
-2026-11-19 build (`8681316e`), and the site on `main` is the same commit.
+2026-12-01 build (`1e886e69`, which carries `411fa28`'s changes, the
+`/price` picker and uncached `/api/prices`), and the site on `main` is the
+same commit.
 
 Work is now organised as a deployment plan, D0 → D6. **D0 was local; D1–D6
 touch the remote and each needs explicit approval.**
 
-### 2026-11-28 — `411fa28` (local; not deployed)
+### 2026-12-01 — deploy + `/price` catalogue picker
+
+- **Deployed**: `wrangler deploy` → `61680eeb` (`411fa28`'s Worker
+  changes) then `beb7fa74` (the picker below); bindings unchanged
+  (D1 `la-creme-orders`, R2 `la-creme-media`). The body-byte cap,
+  `PATCH /api/orders/:no` 404 and the invoice payment-block fix are live.
+- **Bot**: `/price` (and `/prices`) with no argument now asks which category
+  and shows it as buttons with counts; tapping one lists that category's
+  lines numbered, with each line as a button showing its price. Tapping a
+  line (owner only) asks for the new price and applies it on a bare number.
+  `matchCategory` ignores case, spacing and a trailing plural, so "soup",
+  "soups" and "SOUPS" all work; an unknown category re-offers the list.
+  Callbacks carry `<category index>` / `<category>.<line>` — never a key —
+  so they fit Telegram's 64-byte data limit. Typed
+  `/updateprice <key> <price>` still works unchanged.
+- **Categories**: the four proteins are now `category = 'proteins'` in D1
+  (was `'catering'`, which is where the seed had put them because they sit in
+  the site's Catering section). `seed-prices.sql` and the `schema-bot.sql`
+  comment were updated to match. Live: `finger-foods` 8, `proteins` 4,
+  `rice` 12, `soups` 10 (no cake rows exist until one is published).
+- **Price freshness**: `/api/prices` now sends `Cache-Control: no-store`
+  (it shared the gallery's 60s `jsonCached`), and the site re-reads the
+  catalogue when the tab becomes visible instead of only at boot — `index.js`
+  has `refreshPrices()`/`repaintPrices()` with a 15s floor. A price change
+  therefore reaches an open page; a refresh never touches the cart
+  (`lcCartV1` in localStorage, 3-day TTL) and its lines re-price from the
+  new catalogue on the next read.
+- Verified: `test-bot` 75/75 (8 new), `test-catalogue-price` 59/59,
+  `test-live-prices` 58/58, `test-invoice` 35/35, plus a stubbed-D1
+  end-to-end drive of `/price` → category tap → line tap → typed price.
+  Live Telegram exchange still the owner's.
+
+### 2026-11-28 — `411fa28` (deployed 2026-12-01)
 
 - Every dropdown on `index.html` (occasion, flavour, finish, date
   day/month/year, event type, tier inches) is the shared mounted listbox;
@@ -35,7 +69,7 @@ touch the remote and each needs explicit approval.**
   59/59, `node --check index.js` clean. **Device pass on this batch is still
   the owner's.**
 
-### 2026-11-28 — mobile bottom dock (built, not committed)
+### 2026-11-28 — mobile bottom dock (shipped 2026-11-30, `243336a`)
 
 Below 981px only: the header (logo included) is `display:none` and a fixed
 bottom pill (`#mobileDock`, `.dock`) is the only navigation — safe-area
@@ -83,7 +117,7 @@ batch cannot paint into the new one.
 | **D0** | Close the audit holes: auth fails closed, order rate limit, per-device gate | **done** (`fb3048d`, `02e1219`) |
 | D1 | Apply the three schema files to remote D1 | **done** 2026-11-18, verified |
 | D2 | `setWebhook` onto the existing secret | **done** 2026-11-19, secret verified |
-| D3 | Deploy the Worker | **done** 2026-11-19 (`8681316e`) |
+| D3 | Deploy the Worker | **done** — `8681316e` 2026-11-19, `61680eeb` + `beb7fa74` 2026-12-01 |
 | D4 | Ship the static site | **done** 2026-11-19 — `main` → Sonnet |
 | D5 | One real end-to-end order | **done** 2026-11-19 (below) |
 | D6 | Push the branch; merging to `main` is what ships D4 | **done** 2026-11-19 |

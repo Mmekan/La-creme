@@ -213,6 +213,42 @@ export function parseCallbackData(data) {
   return m ? { scope: m[1], quote: m[2] } : null;
 }
 
+// The catalogue picker. A category and a line are addressed by their position
+// in the catalogue's own ordering, never by name or key: callback_data is
+// capped at 64 bytes, and a cake key carries a whole spec.
+export function categoryCallbackData(index) {
+  return `c:${index}`;
+}
+
+export function itemCallbackData(categoryIndex, rowIndex) {
+  return `i:${categoryIndex}.${rowIndex}`;
+}
+
+export function parseCatalogueCallback(data) {
+  const s = String(data || '');
+  const category = /^c:(\d{1,3})$/.exec(s);
+  if (category) return { pick: 'category', index: Number(category[1]) };
+  const item = /^i:(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (item) return { pick: 'item', index: Number(item[1]), row: Number(item[2]) };
+  return null;
+}
+
+// Finding the category an operator typed without making them spell it: case,
+// spacing and a trailing plural do not count, so "Soup", "soups" and "SOUPS"
+// all reach "soups". A miss is null — the caller offers the list rather than
+// guessing between two names.
+function categoryWords(text) {
+  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+    .map(w => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w));
+}
+
+export function matchCategory(want, categories) {
+  const key = categoryWords(want).join(' ');
+  if (!key) return null;
+  const hits = categories.filter(c => categoryWords(c).join(' ') === key);
+  return hits.length === 1 ? hits[0] : null;
+}
+
 // Spec §5.3 key format. Only a cake with a spec_key has a catalogue key:
 // a custom or wedding cake returns null, which is what keeps a bespoke
 // quotation from ever becoming the standing price (constraint: order
@@ -253,7 +289,7 @@ export function parseUpdatePrice(args) {
 }
 
 export const UPDATE_PRICE_HINT =
-  '\nSend /prices to see the categories, then /prices soups for the exact keys.';
+  '\nSend /prices to pick a category, then tap the line you want to change.';
 
 // A short label for product_prices.label: the catalogue shows this, and a
 // full invoice description ("Birthday cake, 2 Tiers, Vanilla") is too long

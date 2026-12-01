@@ -14,6 +14,7 @@ import { parseInvoiceChatIds, serializeLines, parseStoredLines, summariseLines, 
 import {
   money, parseCommand, parseOrderNumber, parsePriceEntry, formatLines,
   formatPriceCard, formatApproveCard, newQuoteId, callbackData, parseCallbackData,
+  categoryCallbackData, itemCallbackData, parseCatalogueCallback, matchCategory,
   catalogueKeyFor, catalogueLabel, isOwnerChat, parseUpdatePrice,
   lagosDayWindow, dailyReportText,
 } from './bot.js';
@@ -586,8 +587,8 @@ const HELP_TEXT = [
   'Commands:',
   '/editinvoice - set a price on an order',
   '/approve - mark a priced invoice final',
-  '/prices - list the catalogue (add a category, e.g. /prices soups)',
-  '/updateprice - change a catalogue price (owner)',
+  '/price - catalogue prices, pick a category',
+  '/updateprice - change a catalogue price (owner; or tap a line in /price)',
   '/staff - who gets orders',
   '/cancel - abandon what you were doing',
 ].join('\n');
@@ -789,7 +790,8 @@ async function handleBotMessage(env, chatId, userId, text) {
       await setBotState(env, chatId, userId, 'approve', null, null);
       return sendChatMessage(env, chatId, 'Which order? Send the order number to approve it.');
     }
-    if (cmd.command === 'prices') {
+    // /price is the same command spelled the way people type it.
+    if (cmd.command === 'prices' || cmd.command === 'price') {
       return showCatalogue(env, chatId, cmd.args);
     }
     // Same retired-spelling deal as edit-invoice above.
@@ -932,39 +934,136 @@ async function priceMenuLinesFromCatalogue(env, lines) {
   return lines.map(l => (l && !l.cake ? { ...l, p: priceForDescription(l.d, rows) } : l));
 }
 
+// The catalogue as the operator walks it: a category list, then that
+// category's lines. The category is asked for rather than typed from memory —
+// "soup" and "soups" both reach "soups", and a miss shows the list again
+// instead of an error.
+//
+// Grouping runs in the order the query returns, which is also the order a
+// button's index is resolved in on the next request, so a press lands on the
+// line its number showed.
+function groupCatalogue(rows) {
+  const groups = [];
+  const seen = new Map();
+  for (const row of rows || []) {
+    const name = row.category == null || row.category === ''
+      ? '(uncategorised)' : String(row.category);
+    let group = seen.get(name);
+    if (!group) {
+      group = { name, rows: [] };
+      seen.set(name, group);
+      groups.push(group);
+    }
+    group.rows.push(row);
+  }
+  return groups;
+}
+
+function sendCategoryList(env, chatId, groups, heading) {
+  return sendChatMessage(env, chatId, [
+    heading,
+    ...groups.map(g => `${g.name} - ${g.rows.length}`),
+    '',
+    'Pick one below to see its prices.',
+  ].join('\n'), groups.map((g, i) => [{
+    text: `${g.name} (${g.rows.length})`,
+    callback_data: categoryCallbackData(i),
+  }]));
+}
+
 async function showCatalogue(env, chatId, category) {
   const { results } = await env.DB.prepare(
     'SELECT item_key, category, price FROM product_prices ORDER BY category, item_key'
   ).all();
-  const rows = results || [];
-  if (!rows.length) {
+  const groups = groupCatalogue(results);
+  if (!groups.length) {
     return sendChatMessage(env, chatId, 'The catalogue is empty. /updateprice adds the first price.');
   }
 
-  const categories = [...new Set(rows.map(r => r.category))];
-  const want = String(category || '').trim().toLowerCase();
-  if (!want) {
-    return sendChatMessage(env, chatId, [
-      'Catalogue categories:',
-      ...categories.map(c => `${c}  (${rows.filter(r => r.category === c).length})`),
-      '',
-      'Send /prices <category> to list its keys, e.g. /prices soups',
-    ].join('\n'));
+  const want = String(category || '').trim();
+  if (!want) return sendCategoryList(env, chatId, groups, 'Which category?');
+
+  const name = matchCategory(want, groups.map(g => g.name));
+  const index = groups.findIndex(g => g.name === name);
+  if (index < 0) {
+    return sendCategoryList(env, chatId, groups, `No category "${want}" - which one?`);
+  }
+  return showCatalogueGroup(env, chatId, groups[index], index, isOwnerChat(env, chatId));
+}
+
+// One category's lines, numbered. The numbering is what the buttons below
+// press: each only carries its number and its price, so the body stays the
+// one place a long key has to fit.
+function showCatalogueGroup(env, chatId, group, index, owner) {
+  const shown = group.rows.slice(0, MAX_CATALOGUE_LINES);
+  const lines = [
+    `Catalogue - ${group.name}:`,
+    '',
+    ...shown.map((r, i) => `${i + 1}. ${r.item_key} - ${money(r.price)}`),
+  ];
+  if (group.rows.length > shown.length) {
+    lines.push(`... and ${group.rows.length - shown.length} more`);
   }
 
-  const picked = rows.filter(r => r.category === want);
-  if (!picked.length) {
-    return sendChatMessage(env, chatId,
-      `No category "${want}". Try one of: ${categories.join(', ')}.`);
+  const buttons = [];
+  if (owner) {
+    lines.push('', 'Tap a line to set its price, or send /updateprice <key> <price>.');
+    for (let i = 0; i < shown.length; i += 2) {
+      buttons.push(shown.slice(i, i + 2).map((r, j) => ({
+        text: `${i + j + 1}. ${money(r.price)}`,
+        callback_data: itemCallbackData(index, i + j),
+      })));
+    }
+  } else {
+    lines.push('', 'Only the owner can change catalogue prices.');
   }
-  const shown = picked.slice(0, MAX_CATALOGUE_LINES);
+  return sendChatMessage(env, chatId, lines.join('\n'), buttons);
+}
+
+// A press on the catalogue: another category, or (owner only) a line whose
+// new price is about to be typed. The index is resolved against the catalogue
+// as it is now, so a stale press says so instead of changing another line.
+async function handleCatalogueCallback(env, chatId, userId, pick) {
+  const { results } = await env.DB.prepare(
+    'SELECT item_key, category, price FROM product_prices ORDER BY category, item_key'
+  ).all();
+  const groups = groupCatalogue(results);
+  const group = groups[pick.index];
+  if (!group) {
+    return sendChatMessage(env, chatId, 'The catalogue changed since that list was sent - send /price again.');
+  }
+  const owner = isOwnerChat(env, chatId);
+  if (pick.pick === 'category') {
+    return showCatalogueGroup(env, chatId, group, pick.index, owner);
+  }
+  if (!owner) {
+    return sendChatMessage(env, chatId, 'Only the owner can change catalogue prices.');
+  }
+  const row = group.rows[pick.row];
+  if (!row) {
+    return sendChatMessage(env, chatId, 'That line is no longer in the catalogue - send /price again.');
+  }
+
+  await setBotState(env, chatId, userId, 'price', null, { itemKey: row.item_key });
   return sendChatMessage(env, chatId, [
-    `Catalogue - ${want}:`,
-    ...shown.map(r => `${r.item_key}  ${money(r.price)}`),
-    ...(picked.length > shown.length ? [`... and ${picked.length - shown.length} more`] : []),
+    `${row.item_key} - ${group.name}`,
+    `Current price: ${money(row.price)}`,
     '',
-    'Change one with /updateprice <key> <price>, e.g. /updateprice afang:10L 62000',
+    'Send the new price, e.g. 62000.',
+    'Send /cancel to leave it unchanged.',
   ].join('\n'));
+}
+
+// The key a tap parked in the conversation, if any: after a press the step is
+// only waiting for a number, where a typed /updateprice carries both parts.
+function cataloguePickFrom(state) {
+  if (!state || !state.payload) return null;
+  try {
+    const payload = JSON.parse(state.payload);
+    return payload && payload.itemKey ? payload : null;
+  } catch (err) {
+    return null;
+  }
 }
 
 // R3.3. With a complete command this is one message; without it, the bot
@@ -972,9 +1071,10 @@ async function showCatalogue(env, chatId, category) {
 async function startUpdatePrice(env, chatId, userId, args) {
   const parsed = parseUpdatePrice(args);
   if (parsed.error) {
+    // The typed form is optional. Park the step, then show the catalogue so
+    // the owner can tap the line instead of having to know its key.
     await setBotState(env, chatId, userId, 'price', null, null);
-    await showCatalogue(env, chatId);
-    return;
+    return showCatalogue(env, chatId);
   }
   return applyCataloguePrice(env, chatId, userId, null, parsed);
 }
@@ -990,8 +1090,29 @@ async function applyCataloguePrice(env, chatId, userId, state, input) {
     return sendChatMessage(env, chatId, 'Only the owner can change catalogue prices.');
   }
 
-  const parsed = typeof input === 'string' ? parseUpdatePrice(input) : input;
-  if (parsed.error) return sendChatMessage(env, chatId, parsed.error);
+  // Two input shapes: the whole "key price" command when it was typed, or a
+  // bare price after a tap on a catalogue line, where the key came from the
+  // button that was pressed.
+  const picked = cataloguePickFrom(state);
+  // A typed "key price" is honoured even while a tapped line is parked: the
+  // operator said which key they meant. Only a bare number is read as the
+  // price for the tapped line.
+  const typed = picked ? String(input || '').trim().split(/\s+/) : [];
+  let parsed;
+  if (picked && typed.length === 1) {
+    const priceOnly = parsePriceEntry(`1 = ${String(input || '').trim()}`);
+    if (priceOnly.error) {
+      return sendChatMessage(env, chatId,
+        `Send just the new price, e.g. 62000. /cancel leaves it unchanged.`);
+    }
+    if (priceOnly.price === null) {
+      return sendChatMessage(env, chatId, 'A catalogue price cannot be cleared - send a number instead.');
+    }
+    parsed = { itemKey: picked.itemKey, price: priceOnly.price };
+  } else {
+    parsed = typeof input === 'string' ? parseUpdatePrice(input) : input;
+    if (parsed.error) return sendChatMessage(env, chatId, parsed.error);
+  }
 
   const row = await env.DB.prepare(
     'SELECT item_key, label, price FROM product_prices WHERE item_key = ?'
@@ -1019,7 +1140,7 @@ async function applyCataloguePrice(env, chatId, userId, state, input) {
   await clearBotState(env, chatId, userId);
   return sendChatMessage(env, chatId, [
     `${row.label}: ${money(row.price)} -> ${money(parsed.price)}`,
-    'Live on the next site load (within a minute).',
+    'Live on the site now - open tabs pick it up when they next check.',
   ].join('\n'));
 }
 
@@ -1116,6 +1237,11 @@ async function startApprove(env, chatId, userId, orderNumber) {
 }
 
 async function handleBotCallback(env, chatId, userId, data) {
+  // The catalogue picker keeps no conversation state of its own, so it is
+  // answered before the confirmation card's state check below.
+  const pick = parseCatalogueCallback(data);
+  if (pick) return handleCatalogueCallback(env, chatId, userId, pick);
+
   const pressed = parseCallbackData(data);
   if (!pressed) return;
 
@@ -1838,6 +1964,10 @@ async function handleGallery(env) {
 // Public read of the price catalogue (R3.1). The site fetches this once at
 // boot and overlays its baked-in menu; a failed fetch leaves those values,
 // so D1 being unreachable never blanks a price.
+// Deliberately NOT cached: a price the owner just changed has to be on the
+// site the moment the page asks for it. The payload is one small D1 read and
+// the browser re-checks when the tab comes back, so a stale price is worth
+// more than the round-trip it saves.
 async function handlePrices(env) {
   const { results } = await env.DB.prepare(
     'SELECT item_key, price, updated_at FROM product_prices'
@@ -1848,7 +1978,10 @@ async function handlePrices(env) {
     prices[r.item_key] = r.price;
     if (!updatedAt || r.updated_at > updatedAt) updatedAt = r.updated_at;
   }
-  return jsonCached({ prices, updated_at: updatedAt });
+  return new Response(JSON.stringify({ prices, updated_at: updatedAt }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors },
+  });
 }
 
 async function handleListUploads(env) {

@@ -55,6 +55,18 @@ eq('callback round trip', B.parseCallbackData(B.callbackData('save', q)), { scop
 eq('callback rejects a short quote', B.parseCallbackData('q:save:zzz'), null);
 eq('callback rejects unknown scope', B.parseCallbackData('q:drop:' + q), null);
 
+// --- catalogue picker ---------------------------------------------------
+eq('category callback round trip', B.parseCatalogueCallback(B.categoryCallbackData(3)),
+  { pick: 'category', index: 3 });
+eq('item callback round trip', B.parseCatalogueCallback(B.itemCallbackData(1, 12)),
+  { pick: 'item', index: 1, row: 12 });
+eq('catalogue callback rejects junk', B.parseCatalogueCallback('c:x'), null);
+eq('catalogue callback is not a quote', B.parseCatalogueCallback('q:save:abcdef01'), null);
+eq('category match ignores case', B.matchCategory('SOUPS', ['cakes', 'soups']), 'soups');
+eq('category match ignores the plural', B.matchCategory('soup', ['cakes', 'soups']), 'soups');
+eq('category match ignores a hyphen', B.matchCategory('finger foods', ['finger-foods', 'rice']), 'finger-foods');
+eq('category match miss is null', B.matchCategory('drinks', ['soups']), null);
+
 // --- catalogue key: what may and may not touch the general price --------
 const lines = [{ d: 'Cake', q: 1, p: null }];
 eq('cake key', B.catalogueKeyFor({ order_type: 'Cake', spec_key: 'tiers|flavour' }, lines[0]),

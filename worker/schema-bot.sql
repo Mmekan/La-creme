@@ -41,7 +41,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC);
 -- Creating the table here changes no site behaviour on its own.
 CREATE TABLE IF NOT EXISTS product_prices (
   item_key   TEXT PRIMARY KEY,       -- 'cake:<spec_key>', 'afang:5L', 'sc-plate-standard'
-  category   TEXT NOT NULL,          -- 'soups' | 'rice' | 'finger-foods' | 'catering' | 'cakes'
+  category   TEXT NOT NULL,          -- 'soups' | 'rice' | 'finger-foods' | 'proteins' | 'cakes'
   label      TEXT NOT NULL,
   price      INTEGER NOT NULL,
   updated_at TEXT NOT NULL

@@ -3425,21 +3425,39 @@ function handleOrderArrival(){
 renderFF();
 renderCatering();
 restoreCartState();
-// The rows above rendered from the baked-in constants. If the owner has
-// since changed a price, the catalogue fetch repaints them in place —
-// and repaints the cart dropdown, which prices its own lines. A failed
-// fetch changes nothing: every element keeps the figure it already has.
-loadPrices().then(ok=>{
-  if(!ok) return;   // menu keeps its constants; nothing to repaint
+// Repaints everything that shows a price from the catalogue in PRICES:
+// the small-chops widgets, every menu row, then the cart dropdown, whose
+// lines re-resolve their price on every read.
+function repaintPrices(){
   try{
-    // Small Chops and Chin Chin are their own widgets, not plain rows.
     ffWidgets.forEach(w=>{ if(w.syncPrice) w.syncPrice(); });
-    // Every other row — finger foods, soups, rice, proteins — hangs its
-    // hook off the element. refreshCartUI() then repaints the dropdown,
-    // whose lines re-resolve their price on every read.
     document.querySelectorAll('.menu-item[data-item-id]').forEach(row=>{ if(row.syncPrice) row.syncPrice(); });
     refreshCartUI();
   }catch(e){ /* a repaint must never break a working menu */ }
+}
+
+// The rows above rendered from the baked-in constants. If the owner has
+// since changed a price, the catalogue fetch repaints them in place.
+// A failed fetch changes nothing: every element keeps the figure it has.
+let pricesCheckedAt = 0;
+async function refreshPrices(){
+  const ok = await loadPrices();
+  if(!ok) return false;   // menu keeps its constants; nothing to repaint
+  pricesCheckedAt = Date.now();
+  repaintPrices();
+  return true;
+}
+
+refreshPrices();
+
+// A page left open is the normal case — the owner changes a price while a
+// customer is already on the menu, so the catalogue is re-read whenever the
+// tab comes back rather than only at load. The 15s floor keeps a quick
+// tab-flip from turning into a fetch per flick.
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState !== 'visible') return;
+  if(Date.now() - pricesCheckedAt < 15000) return;
+  refreshPrices();
 });
 handleOrderArrival();
 // From here on, any cart-count change reflects a real user action

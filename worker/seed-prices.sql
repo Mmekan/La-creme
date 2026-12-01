@@ -36,10 +36,10 @@ INSERT OR IGNORE INTO product_prices (item_key, category, label, price, updated_
   ('coconut-rice:Tray-Standard',     'rice','Coconut Rice - Tray (Standard)',      20000, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   ('coconut-rice:Tray-Classic',      'rice','Coconut Rice - Tray (Classic)',       24000, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 
-  ('chicken',               'catering',     'Chicken',             2500, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  ('turkey',                'catering',     'Turkey',              3000, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  ('beef',                  'catering',     'Beef',                2200, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  ('fish',                  'catering',     'Fish (Titus/Croaker)', 3200, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  ('chicken',               'proteins',     'Chicken',             2500, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  ('turkey',                'proteins',     'Turkey',              3000, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  ('beef',                  'proteins',     'Beef',                2200, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  ('fish',                  'proteins',     'Fish (Titus/Croaker)', 3200, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 
   ('sc-plate-standard',     'finger-foods', 'Small Chops - Plate (Standard)',    2500, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   ('sc-plate-classic',      'finger-foods', 'Small Chops - Plate (Classic)',     4000, strftime('%Y-%m-%dT%H:%M:%fZ','now')),
