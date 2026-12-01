@@ -1,7 +1,8 @@
 # Project State — La Crème
 
 **Updated:** 2026-12-01 (Worker deployed; `/price` catalogue picker)
-**HEAD:** `1b08d3b` · `main` == `origin/main`; `invoice-revision` at the same commit.
+**HEAD:** `0cafc99` · `main` == `origin/main`; `price-picker` and
+`invoice-revision` at the same commit. Sonnet rebuilds the site from `main`.
 **Production serves whatever Sonnet builds from `main`; the deploy is the merge.**
 
 This is the only live memory file. Update it after each task.
