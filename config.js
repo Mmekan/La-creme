@@ -205,6 +205,30 @@ function invoiceLines(lines){
 const R2_BASE_URL = 'https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev';
 function mediaUrl(relPath){ return `${R2_BASE_URL}/${relPath}`; }
 
+/* Small variants. The gallery photos are full-size originals (~120KB
+   each, 1080px wide) — fine in the masonry grid, wasteful in the hero
+   arc where each is shown at roughly 150-200 CSS px. tools/
+   make-thumbs.mjs builds a `-sm` webp twin beside every original:
+
+     img/offload/InShot_123.jpg -> img/offload/InShot_123-sm.webp
+     (560px wide, q62 — about 48KB, and half the decode work.)
+
+   Nothing about the naming is assumed to have happened: callers pair
+   this with an onerror fallback to the original, so a photo that has no
+   variant yet still renders, just slower.
+
+   FLAG: only true once tools/upload-thumbs.mjs has actually put the
+   files in the bucket. A missing variant costs a 404 and then a second
+   request for the original, which is worse than asking for the original
+   directly. Uploaded 2026-12-02: 296 files, 9.0MB, verified serving as
+   image/webp with the same immutable cache header as the originals. */
+const THUMB_VARIANTS_READY = true;
+
+function thumbUrl(url){
+  if(!THUMB_VARIANTS_READY || typeof url !== 'string') return url;
+  return url.replace(/\.(jpe?g|png)$/i, '-sm.webp');
+}
+
 /* ============================================================
    ESCAPE HELPER — wrap any dynamic string before it goes into an
    innerHTML template, whenever that string isn't a fixed constant

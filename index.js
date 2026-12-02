@@ -5,6 +5,68 @@
    index.html and gallery.html.
 ============================================================ */
 
+/* ============================================================
+   SPLASH — the loading screen in index.html (#splash)
+
+   It's real markup with a CSS fallback, not something drawn by JS, so
+   it is on screen from the very first paint: a white card with the
+   crest and three animated dots (wine, gold, white) while the hero
+   photos — the slowest thing on the page — come down. index.css fades
+   it on its own after 2.5s even if this script never runs, and it's
+   pointer-events:none, so a broken script can't trap anyone behind it.
+
+   This block only removes the element once BOTH of these are true:
+     1. at least SPLASH_MS has passed, so it doesn't blink past on a
+        warm cache, and
+     2. the page has finished loading, or LOAD_CAP_MS has passed so a
+        stalled image can't hold the site hostage.
+
+   Those 2.5 seconds are working time, not padding: the arc's first six
+   photos are already requested before this runs (see heroArcRotation
+   below), and the rest of each band's pool is warmed the moment those
+   six land — so the splash is covering fetches that would otherwise
+   happen in front of the visitor.
+
+   The <html> class that hides it on a repeat visit within the same
+   session is set by a tiny inline script in index.html's <head> — it
+   has to run before the body paints, which is earlier than this file.
+============================================================ */
+(function splashGate(){
+  const splash = document.getElementById('splash');
+  if(!splash) return;
+
+  const SPLASH_MS   = 2500;   // keep in step with the CSS fade delay
+  const FADE_MS     = 600;    // and with the fade duration
+  const LOAD_CAP_MS = 4500;   // stop waiting on a stalled `load` event
+
+  const started = Date.now();
+
+  function clear(){
+    splash.remove();
+    // Remembered for the rest of the tab, so going back to the site
+    // doesn't replay the whole wait every time.
+    try { sessionStorage.setItem('lcSplashSeen', '1'); } catch(e){}
+  }
+
+  function finish(){
+    const left = SPLASH_MS + FADE_MS - (Date.now() - started);
+    setTimeout(clear, Math.max(0, left));
+  }
+
+  let done = false;
+  function once(){
+    if(done) return;
+    done = true;
+    finish();
+  }
+
+  if(document.readyState === 'complete') once();
+  else{
+    window.addEventListener('load', once, { once: true });
+    setTimeout(once, LOAD_CAP_MS);
+  }
+})();
+
 const aboutPhotoEl = document.getElementById('aboutPhoto');
 bindMediaSkeleton(aboutPhotoEl.closest('.media-frame'), aboutPhotoEl);
 aboutPhotoEl.src = mediaUrl('img/503736309_9061189193984393_2635635431881218558_n.jpg');
@@ -192,6 +254,278 @@ const heroObserver = new IntersectionObserver((entries)=>{
   });
 }, { threshold: 0 });
 heroObserver.observe(heroSection);
+
+/* ============================================================
+   HERO ARC — rotation engine (Phase 3 of
+   docs/superpowers/plans/2026-12-01-hero-arc-plan.md)
+
+   The crescent down the right of the hero cycles gallery photos, but
+   each LINE of the crescent is bound to its own set of gallery
+   categories, so the arc reads as three curated bands rather than one
+   shuffled pile:
+
+     line 1 (top)     Cakes for Men + Cakes for Boys
+     line 2 (middle)  Small Chops + Cakes for Women
+     line 3 (bottom)  Cakes for Girls + Catering & Events
+
+   Three slots, at every width — one per line. Six was tried and read as
+   busy even on a large display; three keep the crescent calm, and one
+   tile per line is what makes each band legible as a band. If a big
+   display ever needs a fourth, raise CFG.slots to 4 — the bands then
+   split 2/1/1, which is why 3 is the comfortable number.
+
+   LINE_CATEGORIES below is the only place the grouping lives.
+
+   The pool is GALLERY_ITEMS itself, so a photo added to the gallery
+   under one of those categories becomes eligible with no second list to
+   maintain. Photos in every other category (Weddings, Anniversary, the
+   plain "Cakes" bucket) stay in the full gallery and out of the arc.
+
+   It's decoration: every step here is allowed to give up quietly, and
+   the hardcoded <figure> slots in index.html are the no-JS fallback.
+
+   Slots crossfade one photo at a time, a second apart, so the ribbon
+   ripples down the curve instead of flashing as a block. Each line's
+   pool is capped at --poolSize: the gallery holds hundreds of
+   full-size images, and an uncapped rotation would pull them all over
+   a long visit.
+============================================================ */
+(function heroArcRotation(){
+  const ribbon = document.querySelector('.hero-arc-ribbon');
+  if(!ribbon || typeof GALLERY_ITEMS === 'undefined') return;
+
+  // One entry per band of the crescent, top to bottom. Every category a
+  // band shows goes in its array; a band with no photos falls back to
+  // the whole set rather than leaving its tiles blank.
+  const LINE_CATEGORIES = [
+    ['Cakes for Men', 'Cakes for Boys'],
+    ['Small Chops', 'Cakes for Women'],
+    ['Cakes for Girls', 'Catering & Events'],
+  ];
+
+  const CFG = {
+    holdMs: 2500,     // how long a photo sits before it starts leaving
+    fadeMs: 900,      // must track the transition on .hero-arc-slot img
+    staggerMs: 1000,  // gap between scene changes, so they ripple
+    poolSize: 14,     // cap PER LINE on images this page will request
+    slots: 3,         // one per line, every width — see the note above
+  };
+
+  function shuffle(list){
+    const out = list.slice();
+    for(let i = out.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+
+  // One shuffled shortlist per line, so each band only ever draws its
+  // own categories and a reload reshuffles them.
+  const linePools = LINE_CATEGORIES.map(cats =>
+    shuffle(GALLERY_ITEMS
+      .filter(item => item && item.image && cats.indexOf(item.category) !== -1)
+      .map(item => item.image))
+      .slice(0, CFG.poolSize)
+  );
+  if(!linePools.some(pool => pool.length)) return;
+  const allImages = linePools.reduce((a, b) => a.concat(b), []);
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const phone = window.matchMedia('(max-width: 768px)');
+  const hero = document.getElementById('home');
+  const disc = document.querySelector('.hero-arc-disc');
+  let slots = [];
+
+  // Geometry is measured and written in px here rather than left to the
+  // vw/vh figures in index.css. The CSS values remain as the no-JS
+  // fallback, but pinning real pixel sizes means the crescent is sized
+  // from the hero it actually lives in (and can be read straight out of
+  // DevTools' inline styles when something looks wrong).
+  function layOut(){
+    if(!hero || !disc) return;
+    const w = hero.clientWidth, h = hero.clientHeight;
+    if(!w || !h) return;
+    const bulge = Math.round(w * (phone.matches ? 0.62 : 0.67));
+    const size = Math.round(h * 3);
+    disc.style.left = `${bulge}px`;
+    disc.style.width = `${size}px`;
+    disc.style.height = `${size}px`;
+    // Three tiles, so this only needs a little bleed past the hero's
+    // edges — at 1.2x (the six-tile figure) the outer tiles would be
+    // cropped by a third each and the middle one would be all you saw.
+    ribbon.style.width = `${Math.round(w * 0.5)}px`;
+    ribbon.style.height = `${Math.round(h * 1.05)}px`;
+  }
+
+  // Draws from one line's pool only, and tries not to repeat a photo
+  // that line is already showing in another slot.
+  function pickSrc(lineIndex, avoid){
+    const pool = linePools[lineIndex].length ? linePools[lineIndex] : allImages;
+    for(let i = 0; i < 12; i++){
+      const src = pool[Math.floor(Math.random() * pool.length)];
+      if(!avoid.has(src)) return src;
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // Crossfade one slot: the incoming photo loads off-DOM first, so a
+  // slow or missing image leaves the current one up rather than
+  // blanking the tile.
+  function advance(slot){
+    const avoid = new Set(
+      slots.filter(s => s.line === slot.line).map(s => s.src)
+    );
+    const src = pickSrc(slot.line, avoid);
+    const incoming = document.createElement('img');
+    incoming.alt = '';
+    incoming.decoding = 'async';
+    // The tile is ~150x90 CSS px, so it asks for the `-sm` variant and
+    // only falls back to the full-size original if that variant is
+    // missing (see thumbUrl() in config.js).
+    incoming.addEventListener('error', ()=>{
+      if(incoming.dataset.fellBack) return;
+      incoming.dataset.fellBack = '1';
+      incoming.src = src;
+    });
+    incoming.addEventListener('load', ()=>{
+      slot.fig.appendChild(incoming);
+      const outgoing = slot.current;
+      // Double rAF: the browser needs a paint at opacity 0 before the
+      // class flip can animate.
+      requestAnimationFrame(()=> requestAnimationFrame(()=>{
+        incoming.classList.add('is-on');
+        if(outgoing) outgoing.classList.remove('is-on');
+      }));
+      slot.current = incoming;
+      slot.src = src;
+      if(outgoing) setTimeout(()=> outgoing.remove(), CFG.fadeMs + 150);
+    }, { once: true });
+    // A failed image is simply skipped: the tile keeps what it has and
+    // this slot tries again on its next turn.
+    incoming.src = thumbUrl(src);
+  }
+
+  function runSlot(slot, delay){
+    slot.timer = setTimeout(()=>{
+      if(!document.hidden) advance(slot);
+      runSlot(slot, CFG.holdMs + CFG.fadeMs);
+    }, delay);
+  }
+
+  function stop(){
+    slots.forEach(slot => clearTimeout(slot.timer));
+    slots = [];
+  }
+
+  function build(){
+    stop();
+    layOut();
+    ribbon.replaceChildren();
+    const count = CFG.slots;
+    // Slots are spread evenly over the bands, so 3 slots over 3 lines is
+    // one each. Sizing this off the line count keeps the bands equal if a
+    // fourth line or a fourth slot is ever added.
+    const perLine = Math.max(1, Math.round(count / LINE_CATEGORIES.length));
+    for(let i = 0; i < count; i++){
+      const line = Math.min(LINE_CATEGORIES.length - 1, Math.floor(i / perLine));
+      const fig = document.createElement('figure');
+      fig.className = 'hero-arc-slot';
+      fig.dataset.line = String(line + 1);
+      ribbon.appendChild(fig);
+      const src = pickSrc(line, new Set(slots.filter(s => s.line === line).map(s => s.src)));
+      const img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      // Every tile in this first build is above the fold and lands
+      // under the splash, while the rest of the page (about photo,
+      // menu images) is still queued behind it. High priority here is
+      // what actually shortens the splash — the warmed pool below is
+      // left at default so it never competes with these six.
+      img.setAttribute('fetchpriority', 'high');
+      img.addEventListener('error', ()=>{
+        if(img.dataset.fellBack) return;
+        img.dataset.fellBack = '1';
+        img.src = src;
+      });
+      img.src = thumbUrl(src);
+      img.classList.add('is-on');
+      fig.appendChild(img);
+      slots.push({ fig, current: img, src, line, timer: 0 });
+    }
+    // Reduced motion: the photos are placed but nothing moves.
+    if(reducedMotion.matches) return;
+    slots.forEach((slot, i)=> runSlot(slot, CFG.holdMs + i * CFG.staggerMs));
+  }
+
+  /* Warms the rest of each band's pool behind the splash, so the first
+     handful of crossfades are instant instead of leaving a blank beat
+     while a megabyte of cake downloads.
+
+     It waits for the visible tiles to land first: firing fourteen
+     full-size photos at once would steal the bandwidth from the six the
+     visitor is actually about to see. A 2.5s fallback starts it anyway
+     if an image never finishes.
+
+     `warmed` keeps the references alive — an unreferenced Image can be
+     collected before its request completes, and the nothing-cached
+     visit is exactly the one this exists for. */
+  let warmStarted = false;
+  const warmed = [];
+  function warmTheRest(){
+    if(warmStarted) return;
+    warmStarted = true;
+    const shown = new Set(slots.map(slot => slot.src));
+    const queue = allImages.filter(src => !shown.has(src));
+    // 160ms apart: the browser keeps 6 connections busy, the rest queue
+    // politely instead of stampeding over the tiles already on screen.
+    queue.forEach((src, i)=>{
+      setTimeout(()=>{
+        const im = new Image();
+        im.decoding = 'async';
+        // The variant, not the original — warming the full-size photo
+        // would defeat the point of having one.
+        im.src = thumbUrl(src);
+        warmed.push(im);
+      }, 160 * i);
+    });
+  }
+
+  // Once the six visible photos are in (or failed), begin warming.
+  function scheduleWarm(){
+    let pending = slots.length;
+    let started = false;
+    const go = ()=>{
+      if(started) return;
+      started = true;
+      setTimeout(warmTheRest, 200);
+    };
+    slots.forEach(slot=>{
+      const settle = ()=>{ if(--pending <= 0) go(); };
+      if(slot.current.complete) settle();
+      else{
+        slot.current.addEventListener('load', settle, { once: true });
+        slot.current.addEventListener('error', settle, { once: true });
+      }
+    });
+    setTimeout(go, 2500);
+  }
+
+  build();
+  if(slots.length) scheduleWarm();
+
+  // The slot count no longer depends on the breakpoint, so crossing it
+  // only needs a re-measure — phones use a different --arc-bulge.
+  // Reduced motion does change behaviour, so that one rebuilds.
+  if(phone.addEventListener) phone.addEventListener('change', layOut);
+  if(reducedMotion.addEventListener) reducedMotion.addEventListener('change', ()=> build());
+  // Resizing just re-measures; rebuilding would churn every photo.
+  let resizeTimer = 0;
+  window.addEventListener('resize', ()=>{
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(layOut, 150);
+  });
+})();
 
 // Highlights the matching nav link (Cakes/Catering) while its section
 // is centered in the viewport, so the navbar tracks where the user is

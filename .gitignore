@@ -25,3 +25,9 @@ _image-review.html
 sample-*.pdf
 verify-r1.mjs
 .demo-dev.log
+
+# Hero-arc thumbnail pipeline (tools/make-thumbs.mjs, tools/upload-thumbs.mjs)
+# The built -sm webp copies live on R2, not in the repo.
+img-thumbs/
+# R2 API token for the upload step. Create it locally, never commit it.
+tools/.r2-credentials

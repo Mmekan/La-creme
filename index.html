@@ -29,6 +29,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,400..500&family=Public+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="index.css">
+<!-- Splash gate. Deliberately tiny and inline: it has to run before the
+     body paints so a repeat visit inside the same session never flashes
+     the loading screen. The splash itself is markup further down, and
+     index.js removes it once the page has loaded. If sessionStorage is
+     blocked the screen simply shows — it always fades out on its own. -->
+<script>
+(function(){ try { if(sessionStorage.getItem('lcSplashSeen')) document.documentElement.className += ' splash-seen'; } catch(e){} })();
+</script>
 <script src="config.js" defer></script>
 <script src="gallery-data.js" defer></script>
 <script src="index.js" defer></script>
@@ -66,6 +74,21 @@
 
 </head>
 <body>
+
+<!-- Splash — the loading screen. First thing in the body on purpose:
+     it paints before anything else and covers the hero while its photos
+     come down. White field, the crest, three dots in the site's wine /
+     gold / white. Nothing else, per the brief.
+
+     aria-hidden so screen readers go straight to the page, and
+     pointer-events:none in CSS so it never eats a tap even if it were
+     left behind. index.css fades it out after ~2s by itself; index.js
+     removes it for good (and skips it on a repeat visit — see the inline
+     script in <head>). -->
+<div class="splash" id="splash" aria-hidden="true">
+  <img class="splash-logo" src="assets/logo-crest.png" alt="">
+  <div class="splash-dots"><span></span><span></span><span></span></div>
+</div>
 
 <!-- News Ticker — scrolling promos, content built in index.js from NEWS_ITEMS -->
 <div class="news-ticker" id="newsTicker" aria-label="Latest updates">
@@ -143,6 +166,26 @@
      HERO
 ============================================================ -->
 <section class="hero" id="home">
+  <!-- The crescent of photos down the right edge. Decorative, so it's
+       aria-hidden and pointer-events:none, and it sits at z-index 0 —
+       under .hero-content (z-index 2) — right on the red.
+
+       Phase 2 of the hero-arc plan: these six slots are hardcoded
+       placeholders that prove the composition. Phase 3 replaces them at
+       runtime with random picks from GALLERY_ITEMS, which is why the
+       markup is a bare ribbon of <figure>s and nothing else. -->
+  <div class="hero-arc" aria-hidden="true">
+   <div class="hero-arc-disc">
+    <div class="hero-arc-ribbon">
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/cakeslice1-sm.jpg" alt="" decoding="async"></figure>
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/503084596_9068281273275185_5558051441541664408_n.jpg" alt="" loading="lazy" decoding="async"></figure>
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/offload/InShot_20230920_163214120~2.jpg" alt="" loading="lazy" decoding="async"></figure>
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/offload/InShot_20230916_082943699~3.jpg" alt="" loading="lazy" decoding="async"></figure>
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/503736309_9061189193984393_2635635431881218558_n.jpg" alt="" loading="lazy" decoding="async"></figure>
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/503416798_9068281249941854_7585160892651594669_n.jpg" alt="" loading="lazy" decoding="async"></figure>
+    </div>
+   </div>
+  </div>
   <div class="hero-content">
     <div class="hero-tags">
       <span>Confectionery &amp; Catering</span>
