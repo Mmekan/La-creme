@@ -35,7 +35,16 @@
      index.js removes it once the page has loaded. If sessionStorage is
      blocked the screen simply shows — it always fades out on its own. -->
 <script>
-(function(){ try { if(sessionStorage.getItem('lcSplashSeen')) document.documentElement.className += ' splash-seen'; } catch(e){} })();
+(function(){
+  try { if(sessionStorage.getItem('lcSplashSeen')) { document.documentElement.className += ' splash-seen'; return; } } catch(e){}
+  // The notch and the area behind the status bar are painted by the
+  // browser from theme-color, not by the page — which is why the splash
+  // stopped at the notch and showed the site's red above it. Match the
+  // splash's own background while it is up; splashGate() in index.js
+  // puts the red back when it removes the element.
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', '#FBF4E9');
+})();
 </script>
 <script src="config.js" defer></script>
 <script src="gallery-data.js" defer></script>
@@ -175,17 +184,17 @@
        runtime with random picks from GALLERY_ITEMS, which is why the
        markup is a bare ribbon of <figure>s and nothing else. -->
   <div class="hero-arc" aria-hidden="true">
-   <div class="hero-arc-disc">
     <div class="hero-arc-ribbon">
       <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/cakeslice1-sm.jpg" alt="" decoding="async"></figure>
-      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/503084596_9068281273275185_5558051441541664408_n.jpg" alt="" loading="lazy" decoding="async"></figure>
-      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/offload/InShot_20230920_163214120~2.jpg" alt="" loading="lazy" decoding="async"></figure>
-      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/offload/InShot_20230916_082943699~3.jpg" alt="" loading="lazy" decoding="async"></figure>
-      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/503736309_9061189193984393_2635635431881218558_n.jpg" alt="" loading="lazy" decoding="async"></figure>
-      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/503416798_9068281249941854_7585160892651594669_n.jpg" alt="" loading="lazy" decoding="async"></figure>
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/503084596_9068281273275185_5558051441541664408_n.jpg" alt="" decoding="async"></figure>
+      <figure class="hero-arc-slot"><img class="is-on" src="https://pub-a9f72716b1e94d4bb55753e389d9903d.r2.dev/img/offload/InShot_20230920_163214120~2.jpg" alt="" decoding="async"></figure>
     </div>
-   </div>
   </div>
+  <!-- The gold rim is its own layer, drawn as a ring gradient on a
+       hero-sized box — see .hero-arc-rim in index.css. It can't live
+       inside .hero-arc, because the mask that shapes the crescent would
+       cut it off. -->
+  <div class="hero-arc-rim" aria-hidden="true"></div>
   <div class="hero-content">
     <div class="hero-tags">
       <span>Confectionery &amp; Catering</span>

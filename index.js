@@ -43,6 +43,10 @@
 
   function clear(){
     splash.remove();
+    // Hand the notch back to the site's red (see the inline script in
+    // index.html, which set it to the splash's ivory before first paint).
+    const theme = document.querySelector('meta[name="theme-color"]');
+    if(theme) theme.setAttribute('content', '#7A0A1D');
     // Remembered for the rest of the tab, so going back to the site
     // doesn't replay the whole wait every time.
     try { sessionStorage.setItem('lcSplashSeen', '1'); } catch(e){}
@@ -334,23 +338,28 @@ heroObserver.observe(heroSection);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const phone = window.matchMedia('(max-width: 768px)');
   const hero = document.getElementById('home');
-  const disc = document.querySelector('.hero-arc-disc');
   let slots = [];
 
   // Geometry is measured and written in px here rather than left to the
   // vw/vh figures in index.css. The CSS values remain as the no-JS
-  // fallback, but pinning real pixel sizes means the crescent is sized
-  // from the hero it actually lives in (and can be read straight out of
-  // DevTools' inline styles when something looks wrong).
+  // fallback, but pinning real numbers means the crescent is sized from
+  // the hero it actually lives in, and can be read straight out of
+  // DevTools when something looks wrong.
+  //
+  // Three custom properties drive everything: the crescent's leftmost
+  // point (--arc-bulge), the radius of the imaginary circle that carves
+  // it (--arc-r), and that circle's centre (--arc-cx). The mask on
+  // .hero-arc and the ring gradient on .hero-arc-rim both read them, so
+  // the cut edge and the gold rim can never drift apart.
   function layOut(){
-    if(!hero || !disc) return;
+    if(!hero) return;
     const w = hero.clientWidth, h = hero.clientHeight;
     if(!w || !h) return;
     const bulge = Math.round(w * (phone.matches ? 0.62 : 0.67));
-    const size = Math.round(h * 3);
-    disc.style.left = `${bulge}px`;
-    disc.style.width = `${size}px`;
-    disc.style.height = `${size}px`;
+    const radius = Math.round(h * 1.5);   // 3x the hero's height as a diameter
+    hero.style.setProperty('--arc-bulge', `${bulge}px`);
+    hero.style.setProperty('--arc-r', `${radius}px`);
+    hero.style.setProperty('--arc-cx', `${bulge + radius}px`);
     // Three tiles, so this only needs a little bleed past the hero's
     // edges — at 1.2x (the six-tile figure) the outer tiles would be
     // cropped by a third each and the middle one would be all you saw.

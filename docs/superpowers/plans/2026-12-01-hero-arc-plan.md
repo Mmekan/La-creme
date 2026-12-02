@@ -130,6 +130,28 @@ now darkened on purpose:
 
 Knobs: raise the red stops in the ribbon veil to go darker, lower to go softer.
 
+**Round 5 — the live glitch, and why the geometry changed.** On the live site
+the arc's edge flickered between curved and straight, appearing and
+disappearing, *on every photo change*. Cause: the crescent was a 300vh disc with
+`border-radius: 50%`, `overflow: hidden` and a blurred box-shadow ring. A
+rounded, clipped, blurred layer three screens wide can't stay rasterised on a
+phone GPU; each crossfade invalidated it, and the re-raster briefly drew it
+unclipped — hence the straight edge.
+
+Replaced with geometry that never exceeds the hero's box:
+
+- `--arc-bulge` / `--arc-r` / `--arc-cx` on `.hero` (JS writes px; CSS carries
+  vw/vh fallbacks),
+- the curve is a `mask-image: radial-gradient(circle …)` on `.hero-arc`,
+- the gold rim is a ring `radial-gradient` on a separate `.hero-arc-rim` layer
+  (it can't live inside the masked element or the mask would cut it off),
+- the ribbon is positioned at `--arc-bulge` directly, with no disc wrapper,
+- slot images get `transform: translateZ(0)` + `will-change: opacity` so a fade
+  repaints the image, not the ribbon.
+
+Mask and rim read the same three properties, so the cut edge and the gold line
+cannot drift apart. The veil's multiply is unchanged.
+
 **Round 4 — three tiles sitewide, veil eased.** Six tiles read as busy even on a
 large display, so `CFG.slots` is **3 at every width** — one per band, which is
 also what makes each band legible. Four remains the ceiling if a big display

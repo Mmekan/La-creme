@@ -330,43 +330,68 @@ html.splash-seen .splash{ display: none; }
    geometry and static slots only. Phase 3 swaps the six hardcoded
    slots for random picks from GALLERY_ITEMS.
 
-   Two knobs, both on .hero so they can be retuned in one place:
+   Three knobs, all on .hero so they can be retuned in one place:
      --arc-bulge  where the curve's leftmost point sits (its widest bite)
-     --arc-d      the disc's diameter; larger = flatter, more upright
-   The disc is 3x the hero's height on purpose: the reference look is a
-   gentle bow down the right side, not a dramatic semicircle, and a big
+     --arc-r      radius of the circle that carves the bow
+     --arc-cx     that circle's centre, off to the right of the screen
+   The radius is 1.5x the hero's height on purpose: the reference look is
+   a gentle bow down the right side, not a dramatic semicircle, and a big
    radius is what makes it gentle.
 
-   Built from a real circle (border-radius:50%) inside an overflow-
-   hidden wrapper. An earlier pass drew the crescent with
-   clip-path:ellipse() plus a drop-shadow rim and rendered as nothing
-   at all; a plain oversized disc with overflow:hidden and a box-shadow
-   ring is far less exotic and behaves the same in every browser.
+   History worth keeping: this was first a 300vh disc with
+   border-radius:50% + overflow:hidden + a blurred box-shadow ring, then
+   a variant clipped by the same disc. Both flickered on the live site —
+   the arc's edge toggling between curved and straight every time a photo
+   crossfaded — because a rounded, clipped, blurred layer three screens
+   wide cannot be kept rasterised by a phone GPU, so each opacity change
+   forced a re-raster and the browser briefly drew it unclipped. The
+   curve is now a mask and the rim a ring gradient, both on boxes no
+   bigger than the hero.
 ============================================================ */
-.hero{ --arc-bulge: 67vw; --arc-d: 300vh; --arc-fade: 900ms; }
+/* Geometry, all expressed off the hero's own box:
+
+     --arc-bulge  x of the crescent's leftmost point (its widest bite)
+     --arc-r      radius of the imaginary circle; larger = flatter bow
+     --arc-cx     that circle's centre, off to the right
+
+   The crescent is the INSIDE of that circle. It used to be built as a
+   300vh disc with border-radius, overflow:hidden and a big blurred
+   box-shadow — and a rounded, clipped, blurred layer that large is
+   exactly what a mobile GPU refuses to keep: it gets dropped and
+   re-rastered, so the edge flickered between curved (drawn) and
+   straight (layer not back yet) on the live site. Now the curve is a
+   MASK on .hero-arc, which is never bigger than the hero, so there is
+   no huge layer to lose. The gold rim is a ring gradient drawn the same
+   way. Both are purely decorative: no layout depends on them. */
+.hero{
+  --arc-bulge: 67vw;
+  --arc-r: 150vh;
+  --arc-cx: calc(var(--arc-bulge) + var(--arc-r));
+  --arc-fade: 900ms;
+}
 .hero-arc{
   position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  -webkit-mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%,
+    #000 0, #000 99.6%, transparent 100%);
+  mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%,
+    #000 0, #000 99.6%, transparent 100%);
 }
-.hero-arc-disc{
-  /* The circle's LEFT edge is the crescent: it starts at --arc-bulge
-     (so --arc-bulge is its leftmost point, at mid-height) and the rest
-     of the disc runs off-canvas right, which is why the diameter can be
-     three screens wide without anything odd being rendered. */
-  position: absolute; top: 50%; left: var(--arc-bulge);
-  width: var(--arc-d); height: var(--arc-d);
-  transform: translateY(-50%);
-  border-radius: 50%;
-  overflow: hidden;
-  background: linear-gradient(160deg, #85020F, #A80722 55%, #D30420);
-  /* Rim: an OUTER ring + bloom, never an inset one — tiles sit on the
-     inside face and would hide it. The wrapper's overflow:hidden trims
-     away everything except the left half, which is the gold curve. */
-  box-shadow: 0 0 0 2px rgba(232,217,181,0.8), 0 0 28px 6px rgba(255,150,70,0.4);
+/* The gold rim: a hairline ring at radius --arc-r with a short bloom
+   outside it. Same circle, same centre as the mask, so it lands exactly
+   on the cut edge. */
+.hero-arc-rim{
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%,
+    transparent calc(var(--arc-r) - 3px),
+    rgba(232,217,181,0.85) calc(var(--arc-r) - 1.5px),
+    rgba(232,217,181,0.85) calc(var(--arc-r) + 1.5px),
+    rgba(255,150,70,0.35) calc(var(--arc-r) + 14px),
+    transparent calc(var(--arc-r) + 34px));
 }
 .hero-arc-ribbon{
-  /* The disc is far taller than the hero, so the ribbon is centred on
-     the disc and sized in vh instead of stretched top to bottom. */
-  position: absolute; top: 50%; left: 0; transform: translateY(-50%);
+  /* Tiles start at the crescent's inner edge and run past the hero's
+     right edge; the mask does the shaping, so nothing here curves. */
+  position: absolute; top: 50%; left: var(--arc-bulge); transform: translateY(-50%);
   /* No-JS fallback for the figures index.js writes: three tiles need
      only a slight bleed past the hero, not the 120% six tiles wanted. */
   width: 50vw; height: 105vh;
@@ -381,10 +406,8 @@ html.splash-seen .splash{ display: none; }
    cake becomes deep crimson instead of dusty mauve, and the blend is
    what stops it going grey.
 
-   It sits on the RIBBON, not the disc: the disc is three screens wide,
-   so a percentage gradient across it would put the whole visible 33vw
-   inside the first stop and read as one flat band. Across the ribbon
-   (50vw, of which roughly the outer two-thirds is on screen) the ramp
+   It sits on the RIBBON so its percentages mean something: the ribbon
+   is 50vw and roughly its outer two-thirds is on screen, so the ramp
    actually happens — heaviest beside the copy, clearing toward the
    screen edge, so the arc still glows where it's clear of text.
 
@@ -412,6 +435,10 @@ html.splash-seen .splash{ display: none; }
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; display: block;
   opacity: 0; transition: opacity var(--arc-fade) ease;
+  /* Own layer: a fade then only repaints this image instead of
+     invalidating the ribbon (and the blend above it) every frame. */
+  transform: translateZ(0);
+  will-change: opacity;
 }
 .hero-arc-slot img.is-on{ opacity: 1; }
 
