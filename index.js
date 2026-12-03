@@ -360,6 +360,10 @@ heroObserver.observe(heroSection);
     hero.style.setProperty('--arc-bulge', `${bulge}px`);
     hero.style.setProperty('--arc-r', `${radius}px`);
     hero.style.setProperty('--arc-cx', `${bulge + radius}px`);
+// The empty circle sits off the right edge: its left side is ~83% across
+// the hero, so the photos become a band around it, not a solid fill.
+hero.style.setProperty('--hole-r', `${Math.round(w * 0.72)}px`);
+hero.style.setProperty('--hole-cx', `${Math.round(w * 1.55)}px`);
     // Three tiles, so this only needs a little bleed past the hero's
     // edges — at 1.2x (the six-tile figure) the outer tiles would be
     // cropped by a third each and the middle one would be all you saw.

@@ -1,7 +1,7 @@
 # Project State — La Crème
 
-**Updated:** 2026-12-01 (Worker deployed; `/price` catalogue picker)
-**HEAD:** `0cafc99` · `main` == `origin/main`; `price-picker` and
+**Updated:** 2026-12-03 (hero polish, local only)
+**HEAD:** `f2091b7` · `main` == `origin/main`; `price-picker` and
 `invoice-revision` at the same commit. Sonnet rebuilds the site from `main`.
 **Production serves whatever Sonnet builds from `main`; the deploy is the merge.**
 
@@ -19,6 +19,17 @@ same commit.
 
 Work is now organised as a deployment plan, D0 → D6. **D0 was local; D1–D6
 touch the remote and each needs explicit approval.**
+
+### 2026-12-03 — hero arc polish (local, uncommitted)
+
+`.hero-arc-rim` now uses the owner's gold palette: a `#D9AE52` hairline with
+`#FFC65C80` / `#FFC65C35` translated to alpha stops (0.50 / 0.21) at 12px and
+28px, fading out at 40px. A second mask circle on the right
+(`--hole-r: 72vw`, `--hole-cx: 155vw`, written in px by `layOut()` in
+`index.js`) punches the centre out of the photos, so the disc has a red empty
+middle with a band of tiles around it. The hero fill is lifted 7% toward white
+(`#8E1420 / #AE1831 / #D61630`). All changes are in `index.css`; the earlier
+scrim lightening there is also still uncommitted.
 
 ### 2026-12-01 — deploy + `/price` catalogue picker
 

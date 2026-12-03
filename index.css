@@ -312,7 +312,7 @@ html.splash-seen .splash{ display: none; }
      the red further. The three stops alone give the dimensional
      crimson without a background image. Any warm bloom near the arc
      belongs to the arc layer itself (Phase 2), not to the hero fill. */
-  background: linear-gradient(120deg, #85020F 0%, #A80722 48%, #D30420 100%);
+  background: linear-gradient(120deg, #8E1420 0%, #AE1831 48%, #D61630 100%);
   padding-top: calc(90px + var(--ticker-h));
   padding-left: clamp(28px, 8vw, 100px);
   padding-right: clamp(28px, 8vw, 100px);
@@ -367,15 +367,17 @@ html.splash-seen .splash{ display: none; }
   --arc-bulge: 67vw;
   --arc-r: 150vh;
   --arc-cx: calc(var(--arc-bulge) + var(--arc-r));
-  --arc-fade: 900ms;
+  --hole-r: 72vw; /* empty circle on the right shows the hero's own red */
+--hole-cx: 155vw;
+--arc-fade: 900ms;
 }
 .hero-arc{
   position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-  -webkit-mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%,
-    #000 0, #000 99.6%, transparent 100%);
-  mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%,
-    #000 0, #000 99.6%, transparent 100%);
-}
+  -webkit-mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%, #000 0%, #000 99.6%, transparent 100%), radial-gradient(circle var(--hole-r) at var(--hole-cx) 50%, #000 0%, #000 99.6%, transparent 100%);
+-webkit-mask-composite: xor; /* punch the hole out of the crescent */
+      mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%, #000 0%, #000 99.6%, transparent 100%), radial-gradient(circle var(--hole-r) at var(--hole-cx) 50%, #000 0%, #000 99.6%, transparent 100%);
+mask-composite: exclude;
+    }
 /* The gold rim: a hairline ring at radius --arc-r with a short bloom
    outside it. Same circle, same centre as the mask, so it lands exactly
    on the cut edge. */
@@ -383,10 +385,11 @@ html.splash-seen .splash{ display: none; }
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%,
     transparent calc(var(--arc-r) - 3px),
-    rgba(232,217,181,0.85) calc(var(--arc-r) - 1.5px),
-    rgba(232,217,181,0.85) calc(var(--arc-r) + 1.5px),
-    rgba(255,150,70,0.35) calc(var(--arc-r) + 14px),
-    transparent calc(var(--arc-r) + 34px));
+    #D9AE52 calc(var(--arc-r) - 2px),
+    #D9AE52 calc(var(--arc-r) + 2px),
+    rgba(255,198,92,0.50) calc(var(--arc-r) + 12px),
+    rgba(255,198,92,0.21) calc(var(--arc-r) + 28px),
+transparent calc(var(--arc-r) + 40px));
 }
 .hero-arc-ribbon{
   /* Tiles start at the crescent's inner edge and run past the hero's
@@ -412,7 +415,7 @@ html.splash-seen .splash{ display: none; }
    screen edge, so the arc still glows where it's clear of text.
 
    Darker overall: raise the red stops. Softer: lower them. Either beats
-   touching the white/alpha scrim below, which is there for contrast. */
+   touching the crimson scrim below (.hero::after), which is there for the copy's contrast. */
 .hero-arc-ribbon::after{
   content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
   background: linear-gradient(90deg,
@@ -459,12 +462,12 @@ html.splash-seen .splash{ display: none; }
   content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
   background:
     radial-gradient(58% 64% at 20% 50%,
-      rgba(94,2,16,0.72) 0%, rgba(94,2,16,0.49) 42%,
-      rgba(94,2,16,0.09) 74%, rgba(94,2,16,0) 86%),
+      rgba(94,2,16,0.52) 0%, rgba(94,2,16,0.34) 42%,
+      rgba(94,2,16,0.06) 74%, rgba(94,2,16,0) 86%),
     linear-gradient(90deg,
-      rgba(94,2,16,0.05) 22%,
-      rgba(104,2,18,0.14) 58%,
-      rgba(116,4,20,0.23) 100%);
+      rgba(94,2,16,0.035) 22%,
+      rgba(104,2,18,0.09) 58%,
+      rgba(116,4,20,0.15) 100%);
 }
 
 /* The tile count is three at every width (CFG.slots in index.js), so the
@@ -475,12 +478,12 @@ html.splash-seen .splash{ display: none; }
   .hero::after{
     background:
       radial-gradient(92% 58% at 30% 50%,
-        rgba(94,2,16,0.74) 0%, rgba(94,2,16,0.52) 46%,
-        rgba(94,2,16,0.14) 76%, rgba(94,2,16,0) 86%),
+        rgba(94,2,16,0.54) 0%, rgba(94,2,16,0.36) 46%,
+        rgba(94,2,16,0.10) 76%, rgba(94,2,16,0) 86%),
       linear-gradient(90deg,
-        rgba(94,2,16,0.05) 36%,
-        rgba(104,2,18,0.14) 68%,
-        rgba(116,4,20,0.23) 100%);
+        rgba(94,2,16,0.035) 36%,
+        rgba(104,2,18,0.09) 68%,
+        rgba(116,4,20,0.15) 100%);
   }
 }
 /* .hero-content is the thing .hero actually vertically centers — tags
