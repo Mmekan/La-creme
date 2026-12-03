@@ -24,10 +24,9 @@ touch the remote and each needs explicit approval.**
 
 `.hero-arc-rim` now uses the owner's gold palette: a `#D9AE52` hairline with
 `#FFC65C80` / `#FFC65C35` translated to alpha stops (0.50 / 0.21) at 12px and
-28px, fading out at 40px. A second mask circle on the right
-(`--hole-r: 72vw`, `--hole-cx: 155vw`, written in px by `layOut()` in
-`index.js`) punches the centre out of the photos, so the disc has a red empty
-middle with a band of tiles around it. The hero fill is lifted 7% toward white
+28px, fading out at 40px. A masked empty circle in the photos was tried and
+removed at the owner's request (`048ecdc` then this follow-up); the crescent
+is a single solid mask again. The hero fill is lifted 7% toward white
 (`#8E1420 / #AE1831 / #D61630`). All changes are in `index.css`; the earlier
 scrim lightening there is also still uncommitted.
 

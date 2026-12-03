@@ -367,16 +367,12 @@ html.splash-seen .splash{ display: none; }
   --arc-bulge: 67vw;
   --arc-r: 150vh;
   --arc-cx: calc(var(--arc-bulge) + var(--arc-r));
-  --hole-r: 72vw; /* empty circle on the right shows the hero's own red */
---hole-cx: 155vw;
---arc-fade: 900ms;
+  --arc-fade: 900ms;
 }
 .hero-arc{
   position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-  -webkit-mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%, #000 0%, #000 99.6%, transparent 100%), radial-gradient(circle var(--hole-r) at var(--hole-cx) 50%, #000 0%, #000 99.6%, transparent 100%);
--webkit-mask-composite: xor; /* punch the hole out of the crescent */
-      mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%, #000 0%, #000 99.6%, transparent 100%), radial-gradient(circle var(--hole-r) at var(--hole-cx) 50%, #000 0%, #000 99.6%, transparent 100%);
-mask-composite: exclude;
+  -webkit-mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%, #000 0%, #000 99.6%, transparent 100%);
+      mask-image: radial-gradient(circle var(--arc-r) at var(--arc-cx) 50%, #000 0%, #000 99.6%, transparent 100%);
     }
 /* The gold rim: a hairline ring at radius --arc-r with a short bloom
    outside it. Same circle, same centre as the mask, so it lands exactly
