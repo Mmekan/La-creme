@@ -560,13 +560,21 @@ function mergeManifestItems(items){
     // iconKey -> this page's ICONS, exactly as static items are resolved
     // at gallery.js:184. Uploaded items always carry an image, so the
     // icon only shows if the image later fails to load.
-    fresh.push({ ...raw, label: raw.label || 'Recent', icon: ICONS[raw.iconKey] || ICONS.cake });
+    fresh.push({ ...raw, icon: ICONS[raw.iconKey] || ICONS.cake });
   });
   if(!fresh.length) return false;
-  // R13: newest uploads go at the FRONT of the gallery, date-added
-  // newest first (the Worker already returns manifest items newest-first),
-  // not appended after the hardcoded items.
-  galleryItems.unshift(...fresh);
+  // R13: newest uploads lead their own category, not the whole feed.
+  // The Worker returns newest-first, so each group stays newest-first.
+  const byCategory = new Map();
+  fresh.forEach(item=>{
+if(!byCategory.has(item.category)) byCategory.set(item.category, []);
+byCategory.get(item.category).push(item);
+});
+byCategory.forEach((group, cat)=>{
+const first = galleryItems.findIndex(g=> g.category === cat);
+if(first < 0) galleryItems.unshift(...group);
+else galleryItems.splice(first, 0, ...group);
+});
 
   recomputeCategoryCounts();
   buildFilterButtons();

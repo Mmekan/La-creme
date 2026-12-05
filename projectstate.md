@@ -20,12 +20,14 @@ same commit.
 Work is now organised as a deployment plan, D0 → D6. **D0 was local; D1–D6
 touch the remote and each needs explicit approval.**
 
-### 2026-12-05 — pastries heading and Recent tag
+### 2026-12-05 — pastries heading, uploads lead their category
 
 `index.html`'s finger-foods heading now reads "Small chops & pastries".
-`gallery.js` gives every approved upload the `Recent` badge when its manifest
-items merge, so newly uploaded photos no longer look stray. Existing labels
-are preserved. Nothing else changed.
+`mergeManifestItems()` in `gallery.js` groups approved uploads by category
+and inserts each group before the first existing item of that category. The
+Worker already returns newest-first, so each category opens with its most
+recent upload. A brief `Recent` badge was tried and removed — the owner wants
+ordering, not a new label.
 
 ### 2026-12-03 — hero arc polish (shipped `048ecdc`, `31402e3`)
 
