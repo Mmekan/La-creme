@@ -1,7 +1,7 @@
 # Project State — La Crème
 
-**Updated:** 2026-12-03 (hero polish, local only)
-**HEAD:** `f2091b7` · `main` == `origin/main`; `price-picker` and
+**Updated:** 2026-12-05 (pastries heading + Recent gallery tag)
+**HEAD:** `31402e3` · `main` == `origin/main`; `price-picker` and
 `invoice-revision` at the same commit. Sonnet rebuilds the site from `main`.
 **Production serves whatever Sonnet builds from `main`; the deploy is the merge.**
 
@@ -20,15 +20,21 @@ same commit.
 Work is now organised as a deployment plan, D0 → D6. **D0 was local; D1–D6
 touch the remote and each needs explicit approval.**
 
-### 2026-12-03 — hero arc polish (local, uncommitted)
+### 2026-12-05 — pastries heading and Recent tag
+
+`index.html`'s finger-foods heading now reads "Small chops & pastries".
+`gallery.js` gives every approved upload the `Recent` badge when its manifest
+items merge, so newly uploaded photos no longer look stray. Existing labels
+are preserved. Nothing else changed.
+
+### 2026-12-03 — hero arc polish (shipped `048ecdc`, `31402e3`)
 
 `.hero-arc-rim` now uses the owner's gold palette: a `#D9AE52` hairline with
 `#FFC65C80` / `#FFC65C35` translated to alpha stops (0.50 / 0.21) at 12px and
 28px, fading out at 40px. A masked empty circle in the photos was tried and
 removed at the owner's request (`048ecdc` then this follow-up); the crescent
 is a single solid mask again. The hero fill is lifted 7% toward white
-(`#8E1420 / #AE1831 / #D61630`). All changes are in `index.css`; the earlier
-scrim lightening there is also still uncommitted.
+(`#8E1420 / #AE1831 / #D61630`). Shipped with the earlier scrim lightening.
 
 ### 2026-12-01 — deploy + `/price` catalogue picker
 

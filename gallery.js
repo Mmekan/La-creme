@@ -560,7 +560,7 @@ function mergeManifestItems(items){
     // iconKey -> this page's ICONS, exactly as static items are resolved
     // at gallery.js:184. Uploaded items always carry an image, so the
     // icon only shows if the image later fails to load.
-    fresh.push({ ...raw, icon: ICONS[raw.iconKey] || ICONS.cake });
+    fresh.push({ ...raw, label: raw.label || 'Recent', icon: ICONS[raw.iconKey] || ICONS.cake });
   });
   if(!fresh.length) return false;
   // R13: newest uploads go at the FRONT of the gallery, date-added
