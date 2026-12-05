@@ -27,7 +27,10 @@ touch the remote and each needs explicit approval.**
 and inserts each group before the first existing item of that category. The
 Worker already returns newest-first, so each category opens with its most
 recent upload. A brief `Recent` badge was tried and removed — the owner wants
-ordering, not a new label.
+ordering, not a new label. The All feed now opens with a `00 / The Recents`
+break (`renderBreak`, reusing `.gal-break`) followed by approved bot uploads
+newest-first; category tabs keep the per-category order. Count in the break
+comes from `categoryCounts.Recents`.
 
 ### 2026-12-03 — hero arc polish (shipped `048ecdc`, `31402e3`)
 

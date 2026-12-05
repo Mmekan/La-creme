@@ -209,6 +209,7 @@ const filterCategories = ['All', ...MEDIA_CATEGORIES];
    against this page's own ICONS object here.
 ============================================================ */
 const galleryItems = GALLERY_ITEMS.map(item => ({ ...item, icon: ICONS[item.iconKey] }));
+let recentUploads = []; // approved bot uploads, newest first
 
 const categoryCounts = {};
 function recomputeCategoryCounts(){
@@ -223,6 +224,7 @@ function recomputeCategoryCounts(){
   // occasion/recipient tab) — they're cakes too, just not on their own tab.
   categoryCounts['Cakes'] = CAKE_FILTER_CATEGORIES.reduce((n, cat)=> n + (categoryCounts[cat] || 0), 0)
     + galleryItems.filter(g=> g.category === 'Cakes').length;
+ categoryCounts.Recents = recentUploads.length;
 }
 recomputeCategoryCounts();
 
@@ -411,7 +413,10 @@ let currentBlock = null;
 let currentBlockCategory = null;
 
 function itemsForFilter(filter){
-  return filter === 'All' ? galleryItems : galleryItems.filter(g=> g.category === filter);
+  if(filter !== 'All') return galleryItems.filter(g=> g.category === filter);
+// Bot uploads lead the All feed, newest first; category tabs keep the
+// per-category positions set in mergeManifestItems().
+return recentUploads.length ? recentUploads.concat(galleryItems.filter(g=> !g.fromUpload)) : galleryItems;
 }
 // Returns true if anything was rendered, so the caller can start a fresh
 // masonry block afterwards — interstitials append straight to galGrid, so
@@ -419,6 +424,11 @@ function itemsForFilter(filter){
 function maybeInsertInterstitials(beforeId){
   if(activeFilter !== 'All') return false;
   let inserted = false;
+if(recentUploads.length && beforeId === recentUploads[0].id && !insertedInterstitials.has('recents')){
+insertedInterstitials.add('recents');
+renderBreak({ cat:'Recents', num:'00', text:'The Recents' });
+inserted = true;
+}
   interstitials.forEach(x=>{
     const key = x.beforeId + '-' + x.type;
     if(x.beforeId === beforeId && !insertedInterstitials.has(key)){
@@ -560,9 +570,10 @@ function mergeManifestItems(items){
     // iconKey -> this page's ICONS, exactly as static items are resolved
     // at gallery.js:184. Uploaded items always carry an image, so the
     // icon only shows if the image later fails to load.
-    fresh.push({ ...raw, icon: ICONS[raw.iconKey] || ICONS.cake });
+    fresh.push({ ...raw, fromUpload: true, icon: ICONS[raw.iconKey] || ICONS.cake });
   });
   if(!fresh.length) return false;
+recentUploads.unshift(...fresh);
   // R13: newest uploads lead their own category, not the whole feed.
   // The Worker returns newest-first, so each group stays newest-first.
   const byCategory = new Map();
